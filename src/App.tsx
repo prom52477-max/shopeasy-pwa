@@ -1,5 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { QrCode, RotateCcw, Settings, Smartphone, Users, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ClipboardList,
+  QrCode,
+  RotateCcw,
+  Settings,
+  Smartphone,
+  Users,
+  UtensilsCrossed,
+  Wallet,
+} from 'lucide-react';
+import { ShopPortal } from './components/ShopPortal';
+import { OrdersTab } from './components/OrdersTab';
+import { MenuTab } from './components/MenuTab';
+import { CustomerOrderView } from './components/CustomerOrderView';
 import { LedgerTab } from './components/LedgerTab';
 import { CreditTab } from './components/CreditTab';
 import { BillingTab } from './components/BillingTab';
@@ -8,16 +21,34 @@ import {
   InstallAppModal,
   type BeforeInstallPromptEvent,
 } from './components/InstallAppModal';
-import { formatBaht, loadState, makeId, saveState } from './lib/storage';
+import {
+  createShopState,
+  deleteShop,
+  formatBaht,
+  getActiveShopId,
+  loadShopState,
+  loadShopsIndex,
+  makeId,
+  saveShopState,
+  setActiveShopId,
+} from './lib/storage';
 import { isProActive } from './lib/plan';
+import { playMoneyReceivedAlert } from './lib/shopPresets';
 import type {
   AppState,
   BillingConfig,
   CreditEntry,
   EntryType,
+  FeatureFlags,
   LedgerEntry,
+  MenuItem,
+  OrderItem,
+  OrderStatus,
   PaymentMethod,
   ShopConfig,
+  ShopOrder,
+  ShopSummary,
+  ShopType,
   TabKey,
 } from './lib/types';
 
@@ -33,20 +64,52 @@ interface ToastState {
   undo?: () => void;
 }
 
+function getDefaultTab(features: FeatureFlags): TabKey {
+  if (features.tableOrder) return 'orders';
+  if (features.menu) return 'menu';
+  if (features.ledger) return 'ledger';
+  if (features.credit) return 'credit';
+  if (features.billing) return 'billing';
+  return 'settings';
+}
+
 export function App() {
-  const [state, setState] = useState<AppState>(() => loadState());
+  const initialParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  const orderModeShopId = initialParams.get('mode') === 'order' ? initialParams.get('shop') : null;
+  const orderModeTable = initialParams.get('table') || 'โต๊ะ 1';
+
+  const [shopsIndex, setShopsIndex] = useState<ShopSummary[]>(() => loadShopsIndex());
+  const [state, setState] = useState<AppState | null>(() => {
+    if (orderModeShopId) {
+      return loadShopState(orderModeShopId);
+    }
+    const activeId = getActiveShopId();
+    return activeId ? loadShopState(activeId) : null;
+  });
+  const [customerModeTable, setCustomerModeTable] = useState<string | null>(
+    orderModeShopId ? orderModeTable : null
+  );
   const [storageError, setStorageError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>(() => {
-    const t = new URLSearchParams(window.location.search).get('tab');
-    if (t === 'credit' || t === 'billing' || t === 'settings') return t;
-    return 'ledger';
+    const t = initialParams.get('tab');
+    if (
+      t === 'orders' ||
+      t === 'menu' ||
+      t === 'ledger' ||
+      t === 'credit' ||
+      t === 'billing' ||
+      t === 'settings'
+    ) {
+      return t;
+    }
+    const activeId = getActiveShopId();
+    const s = activeId ? loadShopState(activeId) : null;
+    return s ? getDefaultTab(s.features) : 'ledger';
   });
   const [quickOpenType, setQuickOpenType] = useState<EntryType | null>(() => {
-    const q = new URLSearchParams(window.location.search).get('quick');
+    const q = initialParams.get('quick');
     return q === 'income' || q === 'expense' ? q : null;
   });
-  const [shopNameDraft, setShopNameDraft] = useState('');
-  const [onboardError, setOnboardError] = useState('');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => detectStandalone());
@@ -60,8 +123,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const res = saveState(state);
+    if (!state) return;
+    const res = saveShopState(state);
     setStorageError(res.ok ? null : res.error || 'บันทึกข้อมูลไม่สำเร็จ');
+    setShopsIndex(loadShopsIndex());
   }, [state]);
 
   useEffect(() => {
@@ -85,26 +150,167 @@ export function App() {
     if (!installPrompt) return;
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
-    if (choice.outcome === 'accepted') {
-      setInstallPrompt(null);
-    }
+    if (choice.outcome === 'accepted') setInstallPrompt(null);
   };
 
-  const handleStart = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = shopNameDraft.trim();
-    if (!name) {
-      setOnboardError('กรุณาใส่ชื่อร้านก่อนเริ่มใช้งาน');
+  const handleSelectShop = (shopId: string) => {
+    const loaded = loadShopState(shopId);
+    if (!loaded) {
+      showToast('ไม่พบข้อมูลร้านนี้');
       return;
     }
-    setState((prev) => ({
+    setActiveShopId(shopId);
+    setState(loaded);
+    setCustomerModeTable(null);
+    setTab(getDefaultTab(loaded.features));
+  };
+
+  const handleCreateShop = (opts: {
+    shopName: string;
+    shopType: ShopType;
+    features: FeatureFlags;
+    tableCount: number;
+  }) => {
+    const created = createShopState(opts);
+    saveShopState(created);
+    setActiveShopId(created.shopId);
+    setShopsIndex(loadShopsIndex());
+    setState(created);
+    setCustomerModeTable(null);
+    setTab(getDefaultTab(created.features));
+    showToast(`สร้างร้าน "${created.shopName}" เรียบร้อยแล้ว`);
+  };
+
+  const handleDeleteShop = (shopId: string) => {
+    deleteShop(shopId);
+    setShopsIndex(loadShopsIndex());
+    if (state?.shopId === shopId) {
+      setState(null);
+    }
+    showToast('ลบร้านเรียบร้อยแล้ว');
+  };
+
+  const handleSwitchShop = () => {
+    setActiveShopId(null);
+    setState(null);
+    setCustomerModeTable(null);
+  };
+
+  const updateState = (fn: (prev: AppState) => AppState) => {
+    setState((prev) => (prev ? fn(prev) : prev));
+  };
+
+  // Menu handlers
+  const handleAddMenu = (item: Omit<MenuItem, 'id'>) => {
+    updateState((prev) => ({
       ...prev,
-      shopName: name,
-      onboarded: true,
-      trialStartedAt: prev.trialStartedAt || new Date().toISOString(),
+      menu: [{ id: makeId(), ...item }, ...prev.menu],
     }));
   };
 
+  const handleUpdateMenu = (id: string, patch: Omit<MenuItem, 'id'>) => {
+    updateState((prev) => ({
+      ...prev,
+      menu: prev.menu.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    }));
+  };
+
+  const handleDeleteMenu = (id: string) => {
+    if (!state) return;
+    const removed = state.menu.find((m) => m.id === id);
+    if (!removed) return;
+    updateState((prev) => ({ ...prev, menu: prev.menu.filter((m) => m.id !== id) }));
+    showToast(`ลบเมนู "${removed.name}" แล้ว`, () => {
+      updateState((prev) => ({ ...prev, menu: [removed, ...prev.menu] }));
+    });
+  };
+
+  const handleToggleMenuAvailable = (id: string) => {
+    updateState((prev) => ({
+      ...prev,
+      menu: prev.menu.map((m) => (m.id === id ? { ...m, available: !m.available } : m)),
+    }));
+  };
+
+  // Order handlers
+  const handleSubmitCustomerOrder = (items: OrderItem[], customerNote: string) => {
+    if (!state || !customerModeTable) return;
+    const nextNum =
+      state.orders.length > 0 ? Math.max(...state.orders.map((o) => o.orderNumber)) + 1 : 1;
+    const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+    const newOrder: ShopOrder = {
+      id: makeId(),
+      orderNumber: nextNum,
+      tableLabel: customerModeTable,
+      customerNote,
+      items,
+      total,
+      status: 'new',
+      createdAt: new Date().toISOString(),
+    };
+    updateState((prev) => ({ ...prev, orders: [newOrder, ...prev.orders] }));
+    if (state.features.voiceAlert) {
+      playMoneyReceivedAlert(total);
+    }
+  };
+
+  const handleChangeOrderStatus = (id: string, status: OrderStatus) => {
+    updateState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) => (o.id === id ? { ...o, status } : o)),
+    }));
+  };
+
+  const handleMarkOrderPaid = (id: string, method: PaymentMethod) => {
+    if (!state) return;
+    const target = state.orders.find((o) => o.id === id);
+    if (!target || target.status === 'paid') return;
+    const ledgerId = makeId();
+    const newLedger: LedgerEntry = {
+      id: ledgerId,
+      type: 'income',
+      paymentMethod: method,
+      amount: target.total,
+      category: 'ขายหน้าร้าน',
+      note: `ออเดอร์ #${target.orderNumber} (${target.tableLabel})`,
+      createdAt: new Date().toISOString(),
+    };
+    updateState((prev) => ({
+      ...prev,
+      ledger: [newLedger, ...prev.ledger],
+      orders: prev.orders.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              status: 'paid',
+              paymentMethod: method,
+              linkedLedgerId: ledgerId,
+              paidAt: new Date().toISOString(),
+            }
+          : o
+      ),
+    }));
+    if (state.features.voiceAlert) {
+      playMoneyReceivedAlert(target.total);
+    }
+    showToast(`รับเงิน ฿${formatBaht(target.total)} (${method === 'transfer' ? 'โอน' : 'สด'}) แล้ว`);
+  };
+
+  const handleDeleteOrder = (id: string) => {
+    if (!state) return;
+    const removed = state.orders.find((o) => o.id === id);
+    if (!removed) return;
+    updateState((prev) => ({
+      ...prev,
+      ledger: removed.linkedLedgerId
+        ? prev.ledger.filter((l) => l.id !== removed.linkedLedgerId)
+        : prev.ledger,
+      orders: prev.orders.filter((o) => o.id !== id),
+    }));
+    showToast(`ลบออเดอร์ #${removed.orderNumber} แล้ว`);
+  };
+
+  // Ledger handlers
   const handleAddLedger = (entry: {
     type: EntryType;
     paymentMethod: PaymentMethod;
@@ -112,18 +318,18 @@ export function App() {
     category: string;
     note: string;
   }) => {
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
-      ledger: [
-        {
-          id: makeId(),
-          ...entry,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.ledger,
-      ],
+      ledger: [{ id: makeId(), ...entry, createdAt: new Date().toISOString() }, ...prev.ledger],
     }));
-    showToast(entry.type === 'income' ? `บันทึกรายรับ ฿${formatBaht(entry.amount)} แล้ว` : `บันทึกรายจ่าย ฿${formatBaht(entry.amount)} แล้ว`);
+    if (entry.type === 'income' && state?.features.voiceAlert) {
+      playMoneyReceivedAlert(entry.amount);
+    }
+    showToast(
+      entry.type === 'income'
+        ? `บันทึกรายรับ ฿${formatBaht(entry.amount)} แล้ว`
+        : `บันทึกรายจ่าย ฿${formatBaht(entry.amount)} แล้ว`
+    );
   };
 
   const handleUpdateLedger = (
@@ -136,31 +342,33 @@ export function App() {
       note: string;
     }
   ) => {
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       ledger: prev.ledger.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     }));
   };
 
   const handleDeleteLedger = (id: string) => {
-    const removed: LedgerEntry | undefined = state.ledger.find((item) => item.id === id);
+    if (!state) return;
+    const removed = state.ledger.find((item) => item.id === id);
     if (!removed) return;
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       ledger: prev.ledger.filter((item) => item.id !== id),
     }));
     showToast(`ลบรายการ ฿${formatBaht(removed.amount)} แล้ว`, () => {
-      setState((prev) => ({ ...prev, ledger: [removed, ...prev.ledger] }));
+      updateState((prev) => ({ ...prev, ledger: [removed, ...prev.ledger] }));
     });
   };
 
+  // Credit handlers
   const handleAddCredit = (entry: {
     customerName: string;
     phone: string;
     amount: number;
     note: string;
   }) => {
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       credits: [
         {
@@ -181,22 +389,18 @@ export function App() {
     id: string,
     patch: { customerName: string; phone: string; amount: number; note: string }
   ) => {
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       credits: prev.credits.map((c) => {
         if (c.id !== id) return c;
         const paidAmount = Math.min(patch.amount, c.paidAmount);
-        return {
-          ...c,
-          ...patch,
-          paidAmount,
-          status: paidAmount >= patch.amount ? 'paid' : 'unpaid',
-        };
+        return { ...c, ...patch, paidAmount, status: paidAmount >= patch.amount ? 'paid' : 'unpaid' };
       }),
     }));
   };
 
   const handleRecordCreditPayment = (id: string, payAmount: number, method: PaymentMethod) => {
+    if (!state) return;
     const target = state.credits.find((c) => c.id === id);
     if (!target) return;
     const ledgerId = makeId();
@@ -211,7 +415,7 @@ export function App() {
     };
     const nextPaid = Math.min(target.amount, target.paidAmount + payAmount);
     const done = nextPaid >= target.amount;
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       ledger: [newLedger, ...prev.ledger],
       credits: prev.credits.map((c) =>
@@ -226,6 +430,9 @@ export function App() {
           : c
       ),
     }));
+    if (state.features.voiceAlert) {
+      playMoneyReceivedAlert(payAmount);
+    }
     showToast(
       done
         ? `ปิดยอด ${target.customerName} ฿${formatBaht(payAmount)} และลงรายรับแล้ว`
@@ -234,10 +441,11 @@ export function App() {
   };
 
   const handleMarkCreditUnpaid = (id: string) => {
+    if (!state) return;
     const target = state.credits.find((c) => c.id === id);
     if (!target) return;
     const linkedSet = new Set(target.linkedLedgerIds);
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       ledger: prev.ledger.filter((l) => !linkedSet.has(l.id)),
       credits: prev.credits.map((c) =>
@@ -250,17 +458,18 @@ export function App() {
   };
 
   const handleDeleteCredit = (id: string) => {
+    if (!state) return;
     const removedCredit: CreditEntry | undefined = state.credits.find((c) => c.id === id);
     if (!removedCredit) return;
     const linkedSet = new Set(removedCredit.linkedLedgerIds);
     const removedLedgers = state.ledger.filter((l) => linkedSet.has(l.id));
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       ledger: prev.ledger.filter((l) => !linkedSet.has(l.id)),
       credits: prev.credits.filter((c) => c.id !== id),
     }));
     showToast(`ลบเงินเชื่อ ${removedCredit.customerName} แล้ว`, () => {
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         credits: [removedCredit, ...prev.credits],
         ledger: [...removedLedgers, ...prev.ledger],
@@ -275,15 +484,10 @@ export function App() {
     transferRef: string;
     slipFileName?: string;
   }) => {
-    setState((prev) => ({
+    updateState((prev) => ({
       ...prev,
       payments: [
-        {
-          id: makeId(),
-          ...record,
-          status: 'pending',
-          createdAt: new Date().toISOString(),
-        },
+        { id: makeId(), ...record, status: 'pending', createdAt: new Date().toISOString() },
         ...prev.payments,
       ],
     }));
@@ -294,69 +498,27 @@ export function App() {
     shopPromptPay: ShopConfig;
     billing: BillingConfig;
   }) => {
-    setState((prev) => ({ ...prev, ...patch }));
+    updateState((prev) => ({ ...prev, ...patch }));
   };
 
-  if (!state.onboarded) {
+  const handleToggleFeature = (key: keyof FeatureFlags) => {
+    updateState((prev) => {
+      const nextFeatures = { ...prev.features, [key]: !prev.features[key] };
+      return { ...prev, features: nextFeatures };
+    });
+  };
+
+  // No active shop -> Shop Portal (Switcher + Modular Create Wizard)
+  if (!state) {
     return (
-      <main className="safe-top safe-bottom mx-auto flex min-h-dvh max-w-md flex-col justify-between px-5 py-8">
-        <div>
-          <div className="mb-8 flex items-center gap-3">
-            <img
-              src="./icon-192.png"
-              alt="สมุดร้านค้า"
-              className="h-14 w-14 rounded-2xl border border-line shadow-sm"
-            />
-            <div>
-              <h1 className="text-2xl font-bold text-ink">สมุดร้านค้า</h1>
-              <p className="text-sm text-ink-muted">จดง่าย · เพิ่มลงหน้าจอได้เลย</p>
-            </div>
-          </div>
-
-          <h2 className="text-3xl leading-tight font-bold text-ink">
-            เลิกจดสมุดหาย
-            <br />
-            จบทุกยอดใน 5 วินาที
-          </h2>
-          <p className="mt-3 text-base leading-relaxed text-ink-muted">
-            จดยอดขายแยกสด/โอน สรุปปิดร้าน เงินเชื่อ และพร้อมเพย์ QR ไม่ต้องโหลดไฟล์ ไม่ต้องลงแอปจากสโตร์
-          </p>
-
-          <form onSubmit={handleStart} className="mt-8 space-y-3" noValidate>
-            <label htmlFor="onboard-shop" className="block text-sm font-bold text-ink">
-              ชื่อร้านของคุณ
-            </label>
-            <input
-              id="onboard-shop"
-              type="text"
-              placeholder="เช่น ร้านป้าแดง ตามสั่ง"
-              value={shopNameDraft}
-              aria-invalid={Boolean(onboardError)}
-              onChange={(e) => {
-                setShopNameDraft(e.target.value);
-                if (onboardError) setOnboardError('');
-              }}
-              className="min-h-[56px] w-full rounded-2xl border border-line bg-surface px-4 text-lg font-semibold text-ink outline-none focus:border-forest"
-            />
-            {onboardError && <p role="alert" className="text-sm font-medium text-terra">{onboardError}</p>}
-            <button
-              type="submit"
-              className="min-h-[56px] w-full rounded-2xl bg-forest text-base font-bold text-white shadow-sm active:scale-[0.99]"
-            >
-              เริ่มใช้งานฟรี 7 วัน
-            </button>
-          </form>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setInstallOpen(true)}
-          className="mt-8 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-sm font-semibold text-ink"
-        >
-          <Smartphone className="h-4 w-4 text-forest" />
-          ดูวิธีเพิ่มเป็นแอปบนหน้าจอมือถือ
-        </button>
-
+      <>
+        <ShopPortal
+          shops={shopsIndex}
+          onSelectShop={handleSelectShop}
+          onDeleteShop={handleDeleteShop}
+          onCreateShop={handleCreateShop}
+          onOpenInstall={() => setInstallOpen(true)}
+        />
         <InstallAppModal
           open={installOpen}
           onClose={() => setInstallOpen(false)}
@@ -364,16 +526,51 @@ export function App() {
           onPromptInstall={handlePromptInstall}
           isStandalone={isStandalone}
         />
-      </main>
+      </>
+    );
+  }
+
+  // Customer Table QR Ordering Mode
+  if (customerModeTable) {
+    return (
+      <CustomerOrderView
+        shopName={state.shopName}
+        tableLabel={customerModeTable}
+        menu={state.menu}
+        onSubmitOrder={handleSubmitCustomerOrder}
+        onExit={() => {
+          setCustomerModeTable(null);
+          if (state.features.tableOrder) setTab('orders');
+        }}
+      />
     );
   }
 
   const unpaidCount = state.credits.filter((c) => c.status === 'unpaid').length;
+  const activeOrdersCount = state.orders.filter(
+    (o) => o.status === 'new' || o.status === 'cooking' || o.status === 'served'
+  ).length;
   const isPro = isProActive(state.paidUntil);
+
+  const navItems: Array<{ key: TabKey; label: string; icon: typeof Wallet; badge?: number }> = [
+    ...(state.features.tableOrder
+      ? [{ key: 'orders' as const, label: 'ออเดอร์', icon: ClipboardList, badge: activeOrdersCount }]
+      : []),
+    ...(state.features.menu
+      ? [{ key: 'menu' as const, label: 'เมนู/QR', icon: UtensilsCrossed }]
+      : []),
+    ...(state.features.ledger ? [{ key: 'ledger' as const, label: 'จดยอด', icon: Wallet }] : []),
+    ...(state.features.credit
+      ? [{ key: 'credit' as const, label: 'เงินเชื่อ', icon: Users, badge: unpaidCount }]
+      : []),
+    ...(state.features.billing ? [{ key: 'billing' as const, label: 'พร้อมเพย์', icon: QrCode }] : []),
+    { key: 'settings' as const, label: 'ตั้งค่า', icon: Settings },
+  ];
+
+  const validTab = navItems.some((i) => i.key === tab) ? tab : navItems[0].key;
 
   return (
     <div className="min-h-dvh bg-paper">
-      {/* Header */}
       <header className="safe-top sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pb-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -394,10 +591,12 @@ export function App() {
                 </span>
               </div>
               <p className="text-xs text-ink-muted">
-                {tab === 'ledger' && 'จดรายรับ-รายจ่าย'}
-                {tab === 'credit' && 'สมุดเงินเชื่อ'}
-                {tab === 'billing' && 'ต่ออายุ / พร้อมเพย์ QR'}
-                {tab === 'settings' && 'ตั้งค่าร้าน'}
+                {validTab === 'orders' && 'คิวออเดอร์จากโต๊ะ'}
+                {validTab === 'menu' && 'เมนูพร้อมรูป & QR โต๊ะ'}
+                {validTab === 'ledger' && 'จดรายรับ-รายจ่าย'}
+                {validTab === 'credit' && 'สมุดเงินเชื่อ'}
+                {validTab === 'billing' && 'ต่ออายุ / พร้อมเพย์ QR'}
+                {validTab === 'settings' && 'ตั้งค่าร้าน & ฟีเจอร์'}
               </p>
             </div>
           </div>
@@ -406,16 +605,15 @@ export function App() {
             <button
               type="button"
               onClick={() => setInstallOpen(true)}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-forest-soft px-3.5 text-xs font-bold text-forest"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-forest-soft px-3 text-xs font-bold text-forest"
             >
               <Smartphone className="h-3.5 w-3.5" />
-              เพิ่มลงหน้าจอ
+              ลงหน้าจอ
             </button>
           )}
         </div>
       </header>
 
-      {/* Storage Quota Warning Banner */}
       {storageError && (
         <div role="alert" className="mx-auto max-w-md px-4 pt-3">
           <div className="rounded-2xl border border-terra/30 bg-terra-soft px-4 py-3 text-sm font-medium text-terra">
@@ -424,9 +622,35 @@ export function App() {
         </div>
       )}
 
-      {/* Main Content */}
       <main className="mx-auto max-w-md px-4 pt-4 pb-32">
-        {tab === 'ledger' && (
+        {validTab === 'orders' && (
+          <OrdersTab
+            orders={state.orders}
+            voiceEnabled={state.features.voiceAlert}
+            onChangeStatus={handleChangeOrderStatus}
+            onMarkPaid={handleMarkOrderPaid}
+            onDeleteOrder={handleDeleteOrder}
+            onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
+            onTestVoice={() => playMoneyReceivedAlert(199)}
+          />
+        )}
+        {validTab === 'menu' && (
+          <MenuTab
+            shopId={state.shopId}
+            shopName={state.shopName}
+            menu={state.menu}
+            tableOrderEnabled={state.features.tableOrder}
+            tableCount={state.tableCount}
+            onAddMenu={handleAddMenu}
+            onUpdateMenu={handleUpdateMenu}
+            onDeleteMenu={handleDeleteMenu}
+            onToggleAvailable={handleToggleMenuAvailable}
+            onUpdateTableCount={(c) => updateState((prev) => ({ ...prev, tableCount: c }))}
+            onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
+            onNotify={(m) => showToast(m)}
+          />
+        )}
+        {validTab === 'ledger' && (
           <LedgerTab
             shopName={state.shopName}
             isPro={isPro}
@@ -440,7 +664,7 @@ export function App() {
             onClearQuickOpen={() => setQuickOpenType(null)}
           />
         )}
-        {tab === 'credit' && (
+        {validTab === 'credit' && (
           <CreditTab
             shopName={state.shopName}
             isPro={isPro}
@@ -456,7 +680,7 @@ export function App() {
             onGoToBilling={() => setTab('billing')}
           />
         )}
-        {tab === 'billing' && (
+        {validTab === 'billing' && (
           <BillingTab
             shopPromptPay={state.shopPromptPay}
             billing={state.billing}
@@ -468,15 +692,18 @@ export function App() {
             onGoToSettings={() => setTab('settings')}
           />
         )}
-        {tab === 'settings' && (
+        {validTab === 'settings' && (
           <SettingsTab
             shopName={state.shopName}
             isPro={isPro}
+            features={state.features}
             shopPromptPay={state.shopPromptPay}
             billing={state.billing}
             fullState={state}
             onSaveSettings={handleSaveSettings}
+            onToggleFeature={handleToggleFeature}
             onImportState={(imported) => setState(imported)}
+            onSwitchShop={handleSwitchShop}
             onNotify={(m) => showToast(m)}
             onOpenInstall={() => setInstallOpen(true)}
             onGoToBilling={() => setTab('billing')}
@@ -484,7 +711,6 @@ export function App() {
         )}
       </main>
 
-      {/* Undo / Feedback Toast */}
       {toast && (
         <div
           role="status"
@@ -508,27 +734,22 @@ export function App() {
         </div>
       )}
 
-      {/* Bottom Navigation (4 big thumb targets) */}
+      {/* Dynamic Bottom Navigation matching enabled features */}
       <nav
         aria-label="เมนูหลัก"
         className="safe-bottom fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-surface/95 backdrop-blur"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 px-2 pt-1.5">
-          {[
-            { key: 'ledger' as const, label: 'จดยอด', icon: Wallet },
-            { key: 'credit' as const, label: 'เงินเชื่อ', icon: Users, badge: unpaidCount },
-            { key: 'billing' as const, label: 'พร้อมเพย์', icon: QrCode },
-            { key: 'settings' as const, label: 'ตั้งค่า', icon: Settings },
-          ].map((item) => {
+        <div className="mx-auto flex max-w-md items-stretch justify-around px-1 pt-1.5">
+          {navItems.map((item) => {
             const Icon = item.icon;
-            const active = tab === item.key;
+            const active = validTab === item.key;
             return (
               <button
                 key={item.key}
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setTab(item.key)}
-                className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold transition ${
+                className={`relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold transition ${
                   active ? 'text-forest' : 'text-ink-muted'
                 }`}
               >
@@ -540,7 +761,7 @@ export function App() {
                     </span>
                   ) : null}
                 </span>
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
