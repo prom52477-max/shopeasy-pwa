@@ -36,6 +36,21 @@ import {
 } from './lib/storage';
 import { isProActive } from './lib/plan';
 import { playMoneyReceivedAlert } from './lib/shopPresets';
+import type { User } from 'firebase/auth';
+import {
+  deleteIncomingOrder,
+  deleteShopCloud,
+  fetchPublicMenu,
+  publishPublicMenu,
+  saveShopCloud,
+  signInGoogle,
+  signOutGoogle,
+  subscribeAuth,
+  subscribeIncomingOrders,
+  subscribeOwnerShops,
+  submitPublicOrder,
+  updateIncomingOrderStatus,
+} from './lib/cloudSync';
 import type {
   AppState,
   BillingConfig,
@@ -116,7 +131,13 @@ export function App() {
   const [installOpen, setInstallOpen] = useState(false);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => detectStandalone());
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [publicMenuLoading, setPublicMenuLoading] = useState(false);
+  const [publicOrderActive, setPublicOrderActive] = useState(false);
+  const [publishedShopId, setPublishedShopId] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const knownOrderIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((message: string, undo?: () => void) => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -124,12 +145,141 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), undo ? 4500 : 2800);
   }, []);
 
+  // Firebase Auth listener
   useEffect(() => {
-    if (!state) return;
+    const unsub = subscribeAuth((user) => {
+      setCloudUser(user);
+    });
+    return () => unsub();
+  }, []);
+
+  // Load owner's cloud shops when signed in
+  useEffect(() => {
+    if (!cloudUser) return;
+    const unsub = subscribeOwnerShops(cloudUser.uid, (cloudShops) => {
+      if (cloudShops.length > 0) {
+        for (const s of cloudShops) {
+          saveShopState(s);
+        }
+        setShopsIndex(loadShopsIndex());
+      }
+    });
+    return () => unsub();
+  }, [cloudUser]);
+
+  // Customer QR scan on another phone: load publicMenu from Firestore if not in localStorage
+  useEffect(() => {
+    if (!orderModeShopId || state) return;
+    setPublicMenuLoading(true);
+    fetchPublicMenu(orderModeShopId)
+      .then((pub) => {
+        if (!pub) {
+          showToast('ไม่พบร้านนี้บนระบบคลาวด์');
+          return;
+        }
+        setPublicOrderActive(true);
+        setState(
+          createShopState({
+            shopId: pub.shopId,
+            shopName: pub.shopName,
+            shopType: pub.shopType,
+          })
+        );
+        setState((prev) => (prev ? { ...prev, menu: pub.menu } : prev));
+      })
+      .catch(() => showToast('โหลดเมนูจากคลาวด์ไม่สำเร็จ'))
+      .finally(() => setPublicMenuLoading(false));
+  }, [orderModeShopId, state, showToast]);
+
+  // Save locally + mirror to Firebase when signed in (skip mirroring in public customer view)
+  useEffect(() => {
+    if (!state || publicOrderActive) return;
     const res = saveShopState(state);
     setStorageError(res.ok ? null : res.error || 'บันทึกข้อมูลไม่สำเร็จ');
     setShopsIndex(loadShopsIndex());
-  }, [state]);
+
+    if (cloudUser) {
+      const targetShopId = state.shopId;
+      const t = window.setTimeout(() => {
+        saveShopCloud(cloudUser.uid, state)
+          .then(() => publishPublicMenu(cloudUser.uid, state))
+          .then(() => setPublishedShopId(targetShopId))
+          .catch(() => showToast('ซิงค์ข้อมูลขึ้น Firebase ไม่สำเร็จ'));
+      }, 600);
+      return () => window.clearTimeout(t);
+    }
+  }, [state, cloudUser, publicOrderActive, showToast]);
+
+  // Real-time incoming orders listener for signed-in shop owner (only after menu is published)
+  useEffect(() => {
+    if (
+      !cloudUser ||
+      !state ||
+      !state.features.tableOrder ||
+      publicOrderActive ||
+      publishedShopId !== state.shopId
+    ) {
+      return;
+    }
+    const unsub = subscribeIncomingOrders(
+      state.shopId,
+      (cloudOrders) => {
+        let hasBrandNew = false;
+        let newestTotal = 0;
+        for (const o of cloudOrders) {
+          if (!knownOrderIdsRef.current.has(o.id)) {
+            knownOrderIdsRef.current.add(o.id);
+            if (o.status === 'new') {
+              hasBrandNew = true;
+              newestTotal = o.total;
+            }
+          }
+        }
+        setState((prev) => {
+          if (!prev) return prev;
+          const map = new Map<string, ShopOrder>();
+          for (const localO of prev.orders) map.set(localO.id, localO);
+          for (const cO of cloudOrders) map.set(cO.id, { ...map.get(cO.id), ...cO });
+          const merged = Array.from(map.values()).sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
+          );
+          return { ...prev, orders: merged };
+        });
+        if (hasBrandNew && state.features.voiceAlert) {
+          playMoneyReceivedAlert(newestTotal);
+          showToast(`มีออเดอร์ใหม่เข้า ฿${formatBaht(newestTotal)}`);
+        }
+      },
+      () => {
+        showToast('เชื่อมต่อรับออเดอร์เรียลไทม์ไม่สำเร็จ');
+      }
+    );
+    return () => unsub();
+  }, [
+    cloudUser,
+    state?.shopId,
+    state?.features.tableOrder,
+    publicOrderActive,
+    publishedShopId,
+    showToast,
+  ]);
+
+  const handleSignIn = async () => {
+    setCloudBusy(true);
+    try {
+      const u = await signInGoogle();
+      showToast(`เชื่อมต่อ Firebase แล้ว (${u.email || u.displayName || 'สำเร็จ'})`);
+    } catch {
+      showToast('เข้าสู่ระบบ Google ไม่สำเร็จ (ตรวจสอบว่าอนุญาตโดเมนใน Firebase Auth แล้ว)');
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutGoogle();
+    showToast('ออกจากระบบคลาวด์แล้ว');
+  };
 
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
@@ -164,6 +314,7 @@ export function App() {
     setActiveShopId(shopId);
     setState(loaded);
     setCustomerModeTable(null);
+    setPublicOrderActive(false);
     setTab(getDefaultTab(loaded.features));
   };
 
@@ -175,16 +326,25 @@ export function App() {
   }) => {
     const created = createShopState(opts);
     saveShopState(created);
+    if (cloudUser) {
+      saveShopCloud(cloudUser.uid, created)
+        .then(() => publishPublicMenu(cloudUser.uid, created))
+        .catch(() => undefined);
+    }
     setActiveShopId(created.shopId);
     setShopsIndex(loadShopsIndex());
     setState(created);
     setCustomerModeTable(null);
+    setPublicOrderActive(false);
     setTab(getDefaultTab(created.features));
     showToast(`สร้างร้าน "${created.shopName}" เรียบร้อยแล้ว`);
   };
 
   const handleDeleteShop = (shopId: string) => {
     deleteShop(shopId);
+    if (cloudUser) {
+      deleteShopCloud(cloudUser.uid, shopId).catch(() => undefined);
+    }
     setShopsIndex(loadShopsIndex());
     if (state?.shopId === shopId) {
       setState(null);
@@ -251,6 +411,9 @@ export function App() {
       createdAt: new Date().toISOString(),
     };
     updateState((prev) => ({ ...prev, orders: [newOrder, ...prev.orders] }));
+    if (cloudUser || publicOrderActive) {
+      submitPublicOrder(state.shopId, customerModeTable, items, customerNote).catch(() => undefined);
+    }
     if (state.features.voiceAlert) {
       playMoneyReceivedAlert(total);
     }
@@ -261,6 +424,9 @@ export function App() {
       ...prev,
       orders: prev.orders.map((o) => (o.id === id ? { ...o, status } : o)),
     }));
+    if (cloudUser && state) {
+      updateIncomingOrderStatus(state.shopId, id, status).catch(() => undefined);
+    }
   };
 
   const handleMarkOrderPaid = (id: string, method: PaymentMethod) => {
@@ -292,6 +458,9 @@ export function App() {
           : o
       ),
     }));
+    if (cloudUser) {
+      updateIncomingOrderStatus(state.shopId, id, 'paid').catch(() => undefined);
+    }
     if (state.features.voiceAlert) {
       playMoneyReceivedAlert(target.total);
     }
@@ -309,6 +478,9 @@ export function App() {
         : prev.ledger,
       orders: prev.orders.filter((o) => o.id !== id),
     }));
+    if (cloudUser) {
+      deleteIncomingOrder(state.shopId, id).catch(() => undefined);
+    }
     showToast(`ลบออเดอร์ #${removed.orderNumber} แล้ว`);
   };
 
@@ -510,12 +682,25 @@ export function App() {
     });
   };
 
+  // Loading public menu when scanning QR on another phone
+  if (publicMenuLoading) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-paper px-6 text-center">
+        <p className="text-base font-bold text-ink">กำลังโหลดเมนูร้าน...</p>
+      </main>
+    );
+  }
+
   // No active shop -> Shop Portal (Switcher + Modular Create Wizard)
   if (!state) {
     return (
       <>
         <ShopPortal
           shops={shopsIndex}
+          userEmail={cloudUser?.email || null}
+          cloudBusy={cloudBusy}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
           onSelectShop={handleSelectShop}
           onDeleteShop={handleDeleteShop}
           onCreateShop={handleCreateShop}

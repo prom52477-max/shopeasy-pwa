@@ -1,0 +1,177 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - users/{userId}/shops/{shopId}: Private shop workspace doc (ownerId, shopId, shopName, shopType, features, tableCount, onboarded, trialStartedAt, trialDays == 7, server-only paidUntil, menu, orders, ledger, credits, payments, shopPromptPay, billing, updatedAt)
+// - publicMenus/{shopId}: Public non-PII menu published for Table QR customers (shopId, ownerId, shopName, shopType, tableOrderEnabled, menu, updatedAt). Contains NO email, phone, or PromptPay PII.
+// - publicMenus/{shopId}/orders/{orderId}: Orders submitted by customers scanning a table QR (create: id, orderNumber, tableLabel, customerNote, items, total, status == 'new', createdAt; update: shop owner updates status, optional paymentMethod, linkedLedgerId, paidAt)
+//
+// Access Matrix:
+// - users/{userId}/shops/{shopId}: get, list, delete -> owner only; create -> owner only (no paidUntil, trialDays == 7); update -> owner only (ownerId, shopId, trialStartedAt, trialDays, paidUntil immutable)
+// - publicMenus/{shopId}: get -> public (for Table QR customers); list, create (must own users/{uid}/shops/{shopId}), update, delete -> shop owner only
+// - publicMenus/{shopId}/orders/{orderId}: create -> anyone when publicMenus/{shopId} exists with tableOrderEnabled == true and strict new-order schema; get, list, update, delete -> shop owner only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isShopOwner(shopId) {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/publicMenus/$(shopId))
+          && get(/databases/$(database)/documents/publicMenus/$(shopId)).data.ownerId == request.auth.uid)
+        || exists(/databases/$(database)/documents/users/$(request.auth.uid)/shops/$(shopId))
+      );
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidFeatures(f) {
+      return f is map
+        && f.keys().hasAll(['menu', 'tableOrder', 'ledger', 'credit', 'voiceAlert', 'billing'])
+        && f.keys().hasOnly(['menu', 'tableOrder', 'ledger', 'credit', 'voiceAlert', 'billing'])
+        && f.menu is bool
+        && f.tableOrder is bool
+        && f.ledger is bool
+        && f.credit is bool
+        && f.voiceAlert is bool
+        && f.billing is bool;
+    }
+
+    function isValidPromptPayConfig(pp) {
+      return pp is map
+        && pp.keys().hasOnly(['promptPayId', 'accountName'])
+        && (!('promptPayId' in pp) || (pp.promptPayId is string && pp.promptPayId.size() <= 20))
+        && (!('accountName' in pp) || (pp.accountName is string && pp.accountName.size() <= 120));
+    }
+
+    function isValidBillingConfig(b) {
+      return b is map
+        && b.keys().hasAll(['monthlyPrice', 'yearlyPrice'])
+        && b.keys().hasOnly(['monthlyPrice', 'yearlyPrice'])
+        && b.monthlyPrice is number && b.monthlyPrice > 0 && b.monthlyPrice <= 100000
+        && b.yearlyPrice is number && b.yearlyPrice > 0 && b.yearlyPrice <= 1000000;
+    }
+
+    function isValidShopDoc(data, userId, shopId) {
+      return data.keys().hasAll([
+          'shopId', 'ownerId', 'shopName', 'shopType', 'features',
+          'tableCount', 'onboarded', 'trialStartedAt', 'trialDays',
+          'menu', 'orders', 'ledger', 'credits', 'payments',
+          'shopPromptPay', 'billing', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId', 'ownerId', 'shopName', 'shopType', 'features',
+          'tableCount', 'onboarded', 'trialStartedAt', 'trialDays', 'paidUntil',
+          'menu', 'orders', 'ledger', 'credits', 'payments',
+          'shopPromptPay', 'billing', 'updatedAt'
+        ])
+        && data.shopId == shopId
+        && data.ownerId == userId
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120
+        && data.shopType in ['retail', 'restaurant', 'online']
+        && isValidFeatures(data.features)
+        && data.tableCount is int && data.tableCount >= 0 && data.tableCount <= 99
+        && data.onboarded is bool
+        && data.trialStartedAt is string && data.trialStartedAt.size() <= 64
+        && data.trialDays is int && data.trialDays >= 1 && data.trialDays <= 365
+        && (!('paidUntil' in data) || (data.paidUntil is string && data.paidUntil.size() <= 64))
+        && data.menu is list && data.menu.size() <= 150
+        && data.orders is list && data.orders.size() <= 500
+        && data.ledger is list && data.ledger.size() <= 2000
+        && data.credits is list && data.credits.size() <= 500
+        && data.payments is list && data.payments.size() <= 100
+        && isValidPromptPayConfig(data.shopPromptPay)
+        && isValidBillingConfig(data.billing)
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPublicMenu(data, shopId) {
+      return data.keys().hasAll(['shopId', 'ownerId', 'shopName', 'shopType', 'tableOrderEnabled', 'menu', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'ownerId', 'shopName', 'shopType', 'tableOrderEnabled', 'menu', 'updatedAt'])
+        && data.shopId == shopId
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120
+        && data.shopType in ['retail', 'restaurant', 'online']
+        && data.tableOrderEnabled is bool
+        && data.menu is list && data.menu.size() <= 150
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidOrderCore(data, orderId) {
+      return data.id == orderId
+        && data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 1000000
+        && data.tableLabel is string && data.tableLabel.size() >= 1 && data.tableLabel.size() <= 60
+        && data.customerNote is string && data.customerNote.size() <= 300
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.items[0] is map && data.items[0].keys().hasOnly(['menuItemId', 'name', 'price', 'qty'])
+        && data.items[0].name is string && data.items[0].name.size() >= 1 && data.items[0].name.size() <= 120
+        && data.items[0].price is number && data.items[0].price >= 0 && data.items[0].price <= 1000000
+        && data.items[0].qty is int && data.items[0].qty >= 1 && data.items[0].qty <= 999
+        && data.total is number && data.total > 0 && data.total <= 1000000
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidCustomerOrderCreate(data, orderId) {
+      return data.keys().hasAll(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt'])
+        && isValidOrderCore(data, orderId)
+        && data.status == 'new';
+    }
+
+    function isValidCustomerOrderUpdate(data, orderId) {
+      return data.keys().hasAll(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt', 'paymentMethod', 'linkedLedgerId', 'paidAt'])
+        && isValidOrderCore(data, orderId)
+        && data.status in ['new', 'cooking', 'served', 'paid', 'cancelled']
+        && (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'transfer'])
+        && (!('linkedLedgerId' in data) || (data.linkedLedgerId is string && data.linkedLedgerId.size() <= 128))
+        && (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 64))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paymentMethod', 'linkedLedgerId', 'paidAt']);
+    }
+
+    match /users/{userId}/shops/{shopId} {
+      allow get, list, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidShopDoc(request.resource.data, userId, shopId)
+        && !('paidUntil' in request.resource.data)
+        && request.resource.data.trialDays == 7;
+      allow update: if isOwner(userId)
+        && isValidShopDoc(request.resource.data, userId, shopId)
+        && areImmutableFieldsUnchanged(['ownerId', 'shopId', 'trialStartedAt', 'trialDays', 'paidUntil']);
+    }
+
+    match /publicMenus/{shopId} {
+      allow get: if true;
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/shops/$(shopId))
+        && isValidPublicMenu(request.resource.data, shopId);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'shopId'])
+        && isValidPublicMenu(request.resource.data, shopId);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+
+      match /orders/{orderId} {
+        allow get, list, delete: if isShopOwner(shopId);
+        allow create: if exists(/databases/$(database)/documents/publicMenus/$(shopId))
+          && get(/databases/$(database)/documents/publicMenus/$(shopId)).data.tableOrderEnabled == true
+          && isValidCustomerOrderCreate(request.resource.data, orderId);
+        allow update: if isShopOwner(shopId)
+          && isValidCustomerOrderUpdate(request.resource.data, orderId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

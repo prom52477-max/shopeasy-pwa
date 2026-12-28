@@ -14,6 +14,10 @@ import { FEATURE_LIST, SHOP_TYPE_PRESETS } from '../lib/shopPresets';
 
 interface ShopPortalProps {
   shops: ShopSummary[];
+  userEmail?: string | null;
+  cloudBusy?: boolean;
+  onSignIn: () => void;
+  onSignOut: () => void;
   onSelectShop: (shopId: string) => void;
   onDeleteShop: (shopId: string) => void;
   onCreateShop: (opts: {
@@ -33,6 +37,10 @@ const TYPE_ICONS: Record<ShopType, typeof Store> = {
 
 export function ShopPortal({
   shops,
+  userEmail,
+  cloudBusy,
+  onSignIn,
+  onSignOut,
   onSelectShop,
   onDeleteShop,
   onCreateShop,
@@ -104,6 +112,40 @@ export function ShopPortal({
             <Smartphone className="h-3.5 w-3.5" />
             ลงหน้าจอ
           </button>
+        </div>
+
+        {/* Google Cloud Sign-In Card */}
+        <div className="card-craft flex items-center justify-between gap-3 rounded-2xl p-3.5">
+          {userEmail ? (
+            <>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-forest">ซิงค์คลาวด์ Firebase เปิดอยู่</p>
+                <p className="truncate text-xs text-ink-muted">{userEmail}</p>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="min-h-[38px] shrink-0 rounded-xl border border-line bg-paper px-3 text-xs font-bold text-ink"
+              >
+                ออกจากระบบ
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ink">ซิงค์ข้ามเครื่อง &amp; QR โต๊ะจริง</p>
+                <p className="text-xs text-ink-muted">ล็อกอิน Google เพื่อเก็บข้อมูลบน Firebase</p>
+              </div>
+              <button
+                type="button"
+                disabled={cloudBusy}
+                onClick={onSignIn}
+                className="min-h-[40px] shrink-0 rounded-xl bg-forest px-3.5 text-xs font-bold text-white disabled:opacity-60"
+              >
+                {cloudBusy ? 'กำลังเข้า...' : 'เข้าด้วย Google'}
+              </button>
+            </>
+          )}
         </div>
 
         {/* Existing Shops Switcher */}
