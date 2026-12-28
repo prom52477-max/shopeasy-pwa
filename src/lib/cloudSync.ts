@@ -6,6 +6,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   type Unsubscribe,
@@ -125,7 +126,10 @@ export async function submitPublicOrder(
     status: 'new',
     createdAt: new Date().toISOString(),
   };
-  await setDoc(doc(db, 'publicMenus', shopId, 'orders', orderId), order);
+  await setDoc(doc(db, 'publicMenus', shopId, 'orders', orderId), {
+    ...order,
+    serverCreatedAt: serverTimestamp(),
+  });
   return order;
 }
 
@@ -136,7 +140,7 @@ export function subscribeIncomingOrders(
 ): Unsubscribe {
   const q = query(
     collection(db, 'publicMenus', shopId, 'orders'),
-    orderBy('createdAt', 'desc')
+    orderBy('serverCreatedAt', 'desc')
   );
   return onSnapshot(
     q,

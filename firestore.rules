@@ -3,12 +3,12 @@ rules_version = '2';
 // Assumed Data Model:
 // - users/{userId}/shops/{shopId}: Private shop workspace doc (ownerId, shopId, shopName, shopType, features, tableCount, onboarded, trialStartedAt, trialDays == 7, server-only paidUntil, menu, orders, ledger, credits, payments, shopPromptPay, billing, updatedAt)
 // - publicMenus/{shopId}: Public non-PII menu published for Table QR customers (shopId, ownerId, shopName, shopType, tableOrderEnabled, menu, updatedAt). Contains NO email, phone, or PromptPay PII.
-// - publicMenus/{shopId}/orders/{orderId}: Orders submitted by customers scanning a table QR (create: id, orderNumber, tableLabel, customerNote, items, total, status == 'new', createdAt; update: shop owner updates status, optional paymentMethod, linkedLedgerId, paidAt)
+// - publicMenus/{shopId}/orders/{orderId}: Orders submitted by customers scanning a table QR (create: id, orderNumber, tableLabel, customerNote, items[1..10] fully validated, total, status == 'new', createdAt, serverCreatedAt == request.time; update: shop owner updates status, optional paymentMethod, linkedLedgerId, paidAt)
 //
 // Access Matrix:
 // - users/{userId}/shops/{shopId}: get, list, delete -> owner only; create -> owner only (no paidUntil, trialDays == 7); update -> owner only (ownerId, shopId, trialStartedAt, trialDays, paidUntil immutable)
 // - publicMenus/{shopId}: get -> public (for Table QR customers); list, create (must own users/{uid}/shops/{shopId}), update, delete -> shop owner only
-// - publicMenus/{shopId}/orders/{orderId}: create -> anyone when publicMenus/{shopId} exists with tableOrderEnabled == true and strict new-order schema; get, list, update, delete -> shop owner only
+// - publicMenus/{shopId}/orders/{orderId}: create -> anyone when publicMenus/{shopId} exists with tableOrderEnabled == true, strict new-order schema, every line item validated (max 10 items), and serverCreatedAt == request.time; get, list, update, delete -> shop owner only (verified solely via immutable publicMenus/{shopId}.ownerId)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,15 +21,20 @@ service cloud.firestore {
     }
 
     function isShopOwner(shopId) {
-      return isAuthenticated() && (
-        (exists(/databases/$(database)/documents/publicMenus/$(shopId))
-          && get(/databases/$(database)/documents/publicMenus/$(shopId)).data.ownerId == request.auth.uid)
-        || exists(/databases/$(database)/documents/users/$(request.auth.uid)/shops/$(shopId))
-      );
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/publicMenus/$(shopId))
+        && get(/databases/$(database)/documents/publicMenus/$(shopId)).data.ownerId == request.auth.uid;
     }
 
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidIsoDate(val) {
+      return val is string
+        && val.size() >= 20
+        && val.size() <= 32
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$');
     }
 
     function isValidFeatures(f) {
@@ -79,9 +84,9 @@ service cloud.firestore {
         && isValidFeatures(data.features)
         && data.tableCount is int && data.tableCount >= 0 && data.tableCount <= 99
         && data.onboarded is bool
-        && data.trialStartedAt is string && data.trialStartedAt.size() <= 64
+        && isValidIsoDate(data.trialStartedAt)
         && data.trialDays is int && data.trialDays >= 1 && data.trialDays <= 365
-        && (!('paidUntil' in data) || (data.paidUntil is string && data.paidUntil.size() <= 64))
+        && (!('paidUntil' in data) || isValidIsoDate(data.paidUntil))
         && data.menu is list && data.menu.size() <= 150
         && data.orders is list && data.orders.size() <= 500
         && data.ledger is list && data.ledger.size() <= 2000
@@ -89,7 +94,7 @@ service cloud.firestore {
         && data.payments is list && data.payments.size() <= 100
         && isValidPromptPayConfig(data.shopPromptPay)
         && isValidBillingConfig(data.billing)
-        && data.updatedAt is string && data.updatedAt.size() <= 64;
+        && isValidIsoDate(data.updatedAt);
     }
 
     function isValidPublicMenu(data, shopId) {
@@ -101,7 +106,32 @@ service cloud.firestore {
         && data.shopType in ['retail', 'restaurant', 'online']
         && data.tableOrderEnabled is bool
         && data.menu is list && data.menu.size() <= 150
-        && data.updatedAt is string && data.updatedAt.size() <= 64;
+        && isValidIsoDate(data.updatedAt);
+    }
+
+    function isValidOrderItem(item) {
+      return item is map
+        && item.keys().hasAll(['menuItemId', 'name', 'price', 'qty'])
+        && item.keys().hasOnly(['menuItemId', 'name', 'price', 'qty'])
+        && item.menuItemId is string && item.menuItemId.size() >= 1 && item.menuItemId.size() <= 128
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 120
+        && item.price is number && item.price >= 0 && item.price <= 1000000
+        && item.qty is int && item.qty >= 1 && item.qty <= 999;
+    }
+
+    function isValidOrderItems(items) {
+      return items is list
+        && items.size() >= 1 && items.size() <= 10
+        && isValidOrderItem(items[0])
+        && (items.size() <= 1 || isValidOrderItem(items[1]))
+        && (items.size() <= 2 || isValidOrderItem(items[2]))
+        && (items.size() <= 3 || isValidOrderItem(items[3]))
+        && (items.size() <= 4 || isValidOrderItem(items[4]))
+        && (items.size() <= 5 || isValidOrderItem(items[5]))
+        && (items.size() <= 6 || isValidOrderItem(items[6]))
+        && (items.size() <= 7 || isValidOrderItem(items[7]))
+        && (items.size() <= 8 || isValidOrderItem(items[8]))
+        && (items.size() <= 9 || isValidOrderItem(items[9]));
     }
 
     function isValidOrderCore(data, orderId) {
@@ -109,30 +139,27 @@ service cloud.firestore {
         && data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 1000000
         && data.tableLabel is string && data.tableLabel.size() >= 1 && data.tableLabel.size() <= 60
         && data.customerNote is string && data.customerNote.size() <= 300
-        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
-        && data.items[0] is map && data.items[0].keys().hasOnly(['menuItemId', 'name', 'price', 'qty'])
-        && data.items[0].name is string && data.items[0].name.size() >= 1 && data.items[0].name.size() <= 120
-        && data.items[0].price is number && data.items[0].price >= 0 && data.items[0].price <= 1000000
-        && data.items[0].qty is int && data.items[0].qty >= 1 && data.items[0].qty <= 999
+        && isValidOrderItems(data.items)
         && data.total is number && data.total > 0 && data.total <= 1000000
-        && data.createdAt is string && data.createdAt.size() <= 64;
+        && isValidIsoDate(data.createdAt);
     }
 
     function isValidCustomerOrderCreate(data, orderId) {
-      return data.keys().hasAll(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt'])
-        && data.keys().hasOnly(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt'])
+      return data.keys().hasAll(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt', 'serverCreatedAt'])
+        && data.keys().hasOnly(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt', 'serverCreatedAt'])
         && isValidOrderCore(data, orderId)
-        && data.status == 'new';
+        && data.status == 'new'
+        && data.serverCreatedAt == request.time;
     }
 
     function isValidCustomerOrderUpdate(data, orderId) {
       return data.keys().hasAll(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt'])
-        && data.keys().hasOnly(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt', 'paymentMethod', 'linkedLedgerId', 'paidAt'])
+        && data.keys().hasOnly(['id', 'orderNumber', 'tableLabel', 'customerNote', 'items', 'total', 'status', 'createdAt', 'serverCreatedAt', 'paymentMethod', 'linkedLedgerId', 'paidAt'])
         && isValidOrderCore(data, orderId)
         && data.status in ['new', 'cooking', 'served', 'paid', 'cancelled']
         && (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'transfer'])
         && (!('linkedLedgerId' in data) || (data.linkedLedgerId is string && data.linkedLedgerId.size() <= 128))
-        && (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 64))
+        && (!('paidAt' in data) || isValidIsoDate(data.paidAt))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paymentMethod', 'linkedLedgerId', 'paidAt']);
     }
 
