@@ -1,0 +1,10 @@
+.git/
+.env*
+node_modules/
+src/
+*.map
+*.d.ts
+*.tsbuildinfo
+.cache/
+.turbo/
+coverage/
