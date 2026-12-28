@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   ClipboardList,
   QrCode,
@@ -9,6 +10,7 @@ import {
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react';
+import { SPRING_SNAPPY } from './components/MotionPrimitives';
 import { ShopPortal } from './components/ShopPortal';
 import { OrdersTab } from './components/OrdersTab';
 import { MenuTab } from './components/MenuTab';
@@ -570,212 +572,238 @@ export function App() {
   const validTab = navItems.some((i) => i.key === tab) ? tab : navItems[0].key;
 
   return (
-    <div className="min-h-dvh bg-paper">
-      <header className="safe-top sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pb-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <img
-              src="./icon-192.png"
-              alt=""
-              className="h-9 w-9 shrink-0 rounded-xl border border-line"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="truncate text-base font-bold text-ink">{state.shopName}</h1>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    isPro ? 'bg-forest text-white' : 'bg-amber-soft text-amber-deep'
-                  }`}
-                >
-                  {isPro ? 'PRO' : 'ทดลองใช้'}
-                </span>
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-dvh">
+        <header className="safe-top sticky top-0 z-30 border-b border-line/80 bg-paper/90 backdrop-blur-md">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pb-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <img
+                src="./icon-192.png"
+                alt=""
+                className="h-10 w-10 shrink-0 rounded-2xl border border-line shadow-sm"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h1 className="truncate text-base font-bold text-ink">{state.shopName}</h1>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
+                      isPro ? 'bg-forest text-white' : 'bg-gold-soft text-amber-deep border border-gold/30'
+                    }`}
+                  >
+                    {isPro ? 'PRO' : 'ทดลองใช้'}
+                  </span>
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {validTab === 'orders' && 'คิวออเดอร์จากโต๊ะ'}
+                  {validTab === 'menu' && 'เมนูพร้อมรูป & QR โต๊ะ'}
+                  {validTab === 'ledger' && 'จดรายรับ-รายจ่าย'}
+                  {validTab === 'credit' && 'สมุดเงินเชื่อ'}
+                  {validTab === 'billing' && 'ต่ออายุ / พร้อมเพย์ QR'}
+                  {validTab === 'settings' && 'ตั้งค่าร้าน & ฟีเจอร์'}
+                </p>
               </div>
-              <p className="text-xs text-ink-muted">
-                {validTab === 'orders' && 'คิวออเดอร์จากโต๊ะ'}
-                {validTab === 'menu' && 'เมนูพร้อมรูป & QR โต๊ะ'}
-                {validTab === 'ledger' && 'จดรายรับ-รายจ่าย'}
-                {validTab === 'credit' && 'สมุดเงินเชื่อ'}
-                {validTab === 'billing' && 'ต่ออายุ / พร้อมเพย์ QR'}
-                {validTab === 'settings' && 'ตั้งค่าร้าน & ฟีเจอร์'}
-              </p>
+            </div>
+
+            {!isStandalone && (
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                type="button"
+                onClick={() => setInstallOpen(true)}
+                className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full border border-forest/15 bg-forest-soft px-3 text-xs font-bold text-forest"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                ลงหน้าจอ
+              </motion.button>
+            )}
+          </div>
+        </header>
+
+        {storageError && (
+          <div role="alert" className="mx-auto max-w-md px-4 pt-3">
+            <div className="rounded-2xl border border-terra/30 bg-terra-soft px-4 py-3 text-sm font-medium text-terra">
+              {storageError}
             </div>
           </div>
+        )}
 
-          {!isStandalone && (
-            <button
-              type="button"
-              onClick={() => setInstallOpen(true)}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-forest-soft px-3 text-xs font-bold text-forest"
+        <main className="mx-auto max-w-md px-4 pt-4 pb-32">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={validTab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
             >
-              <Smartphone className="h-3.5 w-3.5" />
-              ลงหน้าจอ
-            </button>
+              {validTab === 'orders' && (
+                <OrdersTab
+                  orders={state.orders}
+                  voiceEnabled={state.features.voiceAlert}
+                  onChangeStatus={handleChangeOrderStatus}
+                  onMarkPaid={handleMarkOrderPaid}
+                  onDeleteOrder={handleDeleteOrder}
+                  onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
+                  onTestVoice={() => playMoneyReceivedAlert(199)}
+                />
+              )}
+              {validTab === 'menu' && (
+                <MenuTab
+                  shopId={state.shopId}
+                  shopName={state.shopName}
+                  menu={state.menu}
+                  tableOrderEnabled={state.features.tableOrder}
+                  tableCount={state.tableCount}
+                  onAddMenu={handleAddMenu}
+                  onUpdateMenu={handleUpdateMenu}
+                  onDeleteMenu={handleDeleteMenu}
+                  onToggleAvailable={handleToggleMenuAvailable}
+                  onUpdateTableCount={(c) => updateState((prev) => ({ ...prev, tableCount: c }))}
+                  onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
+                  onNotify={(m) => showToast(m)}
+                />
+              )}
+              {validTab === 'ledger' && (
+                <LedgerTab
+                  shopName={state.shopName}
+                  isPro={isPro}
+                  entries={state.ledger}
+                  onAdd={handleAddLedger}
+                  onUpdate={handleUpdateLedger}
+                  onDelete={handleDeleteLedger}
+                  onNotify={(m) => showToast(m)}
+                  onGoToBilling={() => setTab('billing')}
+                  quickOpenType={quickOpenType}
+                  onClearQuickOpen={() => setQuickOpenType(null)}
+                />
+              )}
+              {validTab === 'credit' && (
+                <CreditTab
+                  shopName={state.shopName}
+                  isPro={isPro}
+                  shopPromptPay={state.shopPromptPay}
+                  credits={state.credits}
+                  onAdd={handleAddCredit}
+                  onUpdate={handleUpdateCredit}
+                  onRecordPayment={handleRecordCreditPayment}
+                  onMarkUnpaid={handleMarkCreditUnpaid}
+                  onDelete={handleDeleteCredit}
+                  onNotify={(m) => showToast(m)}
+                  onGoToSettings={() => setTab('settings')}
+                  onGoToBilling={() => setTab('billing')}
+                />
+              )}
+              {validTab === 'billing' && (
+                <BillingTab
+                  shopPromptPay={state.shopPromptPay}
+                  billing={state.billing}
+                  trialStartedAt={state.trialStartedAt}
+                  trialDays={state.trialDays}
+                  payments={state.payments}
+                  onSubmitPayment={handleSubmitPayment}
+                  onNotify={(m) => showToast(m)}
+                  onGoToSettings={() => setTab('settings')}
+                />
+              )}
+              {validTab === 'settings' && (
+                <SettingsTab
+                  shopName={state.shopName}
+                  isPro={isPro}
+                  features={state.features}
+                  shopPromptPay={state.shopPromptPay}
+                  billing={state.billing}
+                  fullState={state}
+                  onSaveSettings={handleSaveSettings}
+                  onToggleFeature={handleToggleFeature}
+                  onImportState={(imported) => setState(imported)}
+                  onSwitchShop={handleSwitchShop}
+                  onNotify={(m) => showToast(m)}
+                  onOpenInstall={() => setInstallOpen(true)}
+                  onGoToBilling={() => setTab('billing')}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 20, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              className="fixed right-4 bottom-24 left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-sm font-medium text-white shadow-xl"
+            >
+              <span className="min-w-0 flex-1">{toast.message}</span>
+              {toast.undo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.undo?.();
+                    setToast(null);
+                  }}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl bg-white/15 px-3 text-xs font-bold text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  เลิกทำ
+                </button>
+              )}
+            </motion.div>
           )}
-        </div>
-      </header>
+        </AnimatePresence>
 
-      {storageError && (
-        <div role="alert" className="mx-auto max-w-md px-4 pt-3">
-          <div className="rounded-2xl border border-terra/30 bg-terra-soft px-4 py-3 text-sm font-medium text-terra">
-            {storageError}
-          </div>
-        </div>
-      )}
-
-      <main className="mx-auto max-w-md px-4 pt-4 pb-32">
-        {validTab === 'orders' && (
-          <OrdersTab
-            orders={state.orders}
-            voiceEnabled={state.features.voiceAlert}
-            onChangeStatus={handleChangeOrderStatus}
-            onMarkPaid={handleMarkOrderPaid}
-            onDeleteOrder={handleDeleteOrder}
-            onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
-            onTestVoice={() => playMoneyReceivedAlert(199)}
-          />
-        )}
-        {validTab === 'menu' && (
-          <MenuTab
-            shopId={state.shopId}
-            shopName={state.shopName}
-            menu={state.menu}
-            tableOrderEnabled={state.features.tableOrder}
-            tableCount={state.tableCount}
-            onAddMenu={handleAddMenu}
-            onUpdateMenu={handleUpdateMenu}
-            onDeleteMenu={handleDeleteMenu}
-            onToggleAvailable={handleToggleMenuAvailable}
-            onUpdateTableCount={(c) => updateState((prev) => ({ ...prev, tableCount: c }))}
-            onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
-            onNotify={(m) => showToast(m)}
-          />
-        )}
-        {validTab === 'ledger' && (
-          <LedgerTab
-            shopName={state.shopName}
-            isPro={isPro}
-            entries={state.ledger}
-            onAdd={handleAddLedger}
-            onUpdate={handleUpdateLedger}
-            onDelete={handleDeleteLedger}
-            onNotify={(m) => showToast(m)}
-            onGoToBilling={() => setTab('billing')}
-            quickOpenType={quickOpenType}
-            onClearQuickOpen={() => setQuickOpenType(null)}
-          />
-        )}
-        {validTab === 'credit' && (
-          <CreditTab
-            shopName={state.shopName}
-            isPro={isPro}
-            shopPromptPay={state.shopPromptPay}
-            credits={state.credits}
-            onAdd={handleAddCredit}
-            onUpdate={handleUpdateCredit}
-            onRecordPayment={handleRecordCreditPayment}
-            onMarkUnpaid={handleMarkCreditUnpaid}
-            onDelete={handleDeleteCredit}
-            onNotify={(m) => showToast(m)}
-            onGoToSettings={() => setTab('settings')}
-            onGoToBilling={() => setTab('billing')}
-          />
-        )}
-        {validTab === 'billing' && (
-          <BillingTab
-            shopPromptPay={state.shopPromptPay}
-            billing={state.billing}
-            trialStartedAt={state.trialStartedAt}
-            trialDays={state.trialDays}
-            payments={state.payments}
-            onSubmitPayment={handleSubmitPayment}
-            onNotify={(m) => showToast(m)}
-            onGoToSettings={() => setTab('settings')}
-          />
-        )}
-        {validTab === 'settings' && (
-          <SettingsTab
-            shopName={state.shopName}
-            isPro={isPro}
-            features={state.features}
-            shopPromptPay={state.shopPromptPay}
-            billing={state.billing}
-            fullState={state}
-            onSaveSettings={handleSaveSettings}
-            onToggleFeature={handleToggleFeature}
-            onImportState={(imported) => setState(imported)}
-            onSwitchShop={handleSwitchShop}
-            onNotify={(m) => showToast(m)}
-            onOpenInstall={() => setInstallOpen(true)}
-            onGoToBilling={() => setTab('billing')}
-          />
-        )}
-      </main>
-
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed right-4 bottom-24 left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-sm font-medium text-white shadow-xl"
+        {/* Dynamic Bottom Navigation with sliding active pill */}
+        <nav
+          aria-label="เมนูหลัก"
+          className="safe-bottom fixed right-0 bottom-0 left-0 z-40 border-t border-line/90 bg-surface/95 backdrop-blur-md"
         >
-          <span className="min-w-0 flex-1">{toast.message}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.undo?.();
-                setToast(null);
-              }}
-              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl bg-white/15 px-3 text-xs font-bold text-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              เลิกทำ
-            </button>
-          )}
-        </div>
-      )}
+          <div className="mx-auto flex max-w-md items-stretch justify-around gap-0.5 px-1.5 pt-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = validTab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setTab(item.key)}
+                  className={`relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold transition ${
+                    active ? 'text-forest' : 'text-ink-muted'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="nav-active-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-x-1 inset-y-0.5 rounded-2xl bg-forest-soft"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    <Icon className={`h-5 w-5 ${active ? 'stroke-[2.5]' : ''}`} />
+                    {item.badge && item.badge > 0 ? (
+                      <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-terra px-1 text-[10px] font-bold text-white">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="relative z-10 truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
 
-      {/* Dynamic Bottom Navigation matching enabled features */}
-      <nav
-        aria-label="เมนูหลัก"
-        className="safe-bottom fixed right-0 bottom-0 left-0 z-40 border-t border-line bg-surface/95 backdrop-blur"
-      >
-        <div className="mx-auto flex max-w-md items-stretch justify-around px-1 pt-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = validTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => setTab(item.key)}
-                className={`relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold transition ${
-                  active ? 'text-forest' : 'text-ink-muted'
-                }`}
-              >
-                <span className="relative">
-                  <Icon className={`h-5 w-5 ${active ? 'stroke-[2.5]' : ''}`} />
-                  {item.badge && item.badge > 0 ? (
-                    <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-terra px-1 text-[10px] font-bold text-white">
-                      {item.badge}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      <InstallAppModal
-        open={installOpen}
-        onClose={() => setInstallOpen(false)}
-        canPrompt={Boolean(installPrompt)}
-        onPromptInstall={handlePromptInstall}
-        isStandalone={isStandalone}
-      />
-    </div>
+        <InstallAppModal
+          open={installOpen}
+          onClose={() => setInstallOpen(false)}
+          canPrompt={Boolean(installPrompt)}
+          onPromptInstall={handlePromptInstall}
+          isStandalone={isStandalone}
+        />
+      </div>
+    </MotionConfig>
   );
 }
 

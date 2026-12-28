@@ -1,33 +1,38 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #faf8f5;
+  --color-paper: #f6f1e7;
   --color-surface: #ffffff;
-  --color-surface-muted: #f2eee7;
-  --color-line: #e5dfd5;
-  --color-ink: #1c1917;
-  --color-ink-muted: #5c534a;
-  --color-forest: #113c2e;
-  --color-forest-soft: #e6f0ec;
+  --color-surface-muted: #ede6d9;
+  --color-line: #e2d9c8;
+  --color-ink: #1a1815;
+  --color-ink-muted: #5c5347;
+  --color-forest: #0c3b2e;
+  --color-forest-mid: #165442;
+  --color-forest-soft: #e3efe9;
+  --color-gold: #c8922e;
+  --color-gold-soft: #fbf2de;
   --color-terra: #9a3412;
   --color-terra-soft: #fcece5;
-  --color-amber-deep: #8a4604;
-  --color-amber-soft: #fdf3e1;
+  --color-amber-deep: #854304;
+  --color-amber-soft: #fdf2dc;
   --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 :root {
   color-scheme: light;
-  background-color: #faf8f5;
-  color: #1c1917;
+  background-color: #f6f1e7;
+  color: #1a1815;
   font-family: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background-color: #faf8f5;
-  color: #1c1917;
+  background-color: #f6f1e7;
+  background-image: radial-gradient(rgba(12, 59, 46, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: #1a1815;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -36,9 +41,28 @@ body {
 }
 
 .safe-bottom {
-  padding-bottom: max(env(safe-area-inset-bottom), 0.625rem);
+  padding-bottom: max(env(safe-area-inset-bottom), 0.65rem);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.card-craft {
+  background: #ffffff;
+  border: 1px solid #e2d9c8;
+  box-shadow: 0 2px 12px rgba(26, 24, 21, 0.04), 0 1px 2px rgba(26, 24, 21, 0.03);
+}
+
+.hero-craft {
+  background: linear-gradient(145deg, #0c3b2e 0%, #145240 68%, #0a2f24 100%);
+  box-shadow: 0 14px 32px rgba(12, 59, 46, 0.22), 0 2px 6px rgba(12, 59, 46, 0.14);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
