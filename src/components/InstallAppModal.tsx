@@ -49,7 +49,7 @@ export function InstallAppModal({
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src="/icon-192.png"
+              src="./icon-192.png"
               alt="ไอคอนสมุดร้านค้า"
               className="h-12 w-12 rounded-2xl border border-line"
             />

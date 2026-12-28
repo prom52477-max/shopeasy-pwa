@@ -303,7 +303,7 @@ export function App() {
         <div>
           <div className="mb-8 flex items-center gap-3">
             <img
-              src="/icon-192.png"
+              src="./icon-192.png"
               alt="สมุดร้านค้า"
               className="h-14 w-14 rounded-2xl border border-line shadow-sm"
             />
@@ -378,7 +378,7 @@ export function App() {
         <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pb-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <img
-              src="/icon-192.png"
+              src="./icon-192.png"
               alt=""
               className="h-9 w-9 shrink-0 rounded-xl border border-line"
             />
