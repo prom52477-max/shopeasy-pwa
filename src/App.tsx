@@ -19,6 +19,16 @@ import { LedgerTab } from './components/LedgerTab';
 import { CreditTab } from './components/CreditTab';
 import { BillingTab } from './components/BillingTab';
 import { SettingsTab } from './components/SettingsTab';
+import { PlatformAdminView } from './components/PlatformAdminView';
+import {
+  isPlatformAdminEmail,
+  loadPlatformConfig,
+  loadPlatformSubmissions,
+  savePlatformConfig,
+  savePlatformSubmissions,
+  type PlatformConfig,
+  type SubscriptionSubmission,
+} from './lib/platform';
 import {
   InstallAppModal,
   type BeforeInstallPromptEvent,
@@ -109,6 +119,11 @@ export function App() {
   );
   const [kitchenMode, setKitchenMode] = useState<boolean>(
     () => initialParams.get('mode') === 'kitchen' && Boolean(initialParams.get('shop'))
+  );
+  const [platformAdminMode, setPlatformAdminMode] = useState<boolean>(false);
+  const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(() => loadPlatformConfig());
+  const [submissions, setSubmissions] = useState<SubscriptionSubmission[]>(() =>
+    loadPlatformSubmissions()
   );
   const [storageError, setStorageError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>(() => {
@@ -759,14 +774,106 @@ export function App() {
     months: number;
     transferRef: string;
     slipFileName?: string;
+    slipImageDataUrl?: string;
   }) => {
+    const id = makeId();
+    const nowIso = new Date().toISOString();
     updateState((prev) => ({
       ...prev,
       payments: [
-        { id: makeId(), ...record, status: 'pending', createdAt: new Date().toISOString() },
+        { id, ...record, status: 'pending', createdAt: nowIso },
         ...prev.payments,
       ],
     }));
+    if (state) {
+      const sub: SubscriptionSubmission = {
+        id,
+        shopId: state.shopId,
+        shopName: state.shopName,
+        ownerEmail: cloudUser?.email || '',
+        planName: record.planName,
+        months: record.months,
+        amount: record.amount,
+        transferRef: record.transferRef,
+        slipFileName: record.slipFileName,
+        slipImageDataUrl: record.slipImageDataUrl,
+        status: 'pending',
+        createdAt: nowIso,
+      };
+      setSubmissions((prev) => {
+        const next = [sub, ...prev];
+        savePlatformSubmissions(next);
+        return next;
+      });
+    }
+  };
+
+  const handleSavePlatformConfig = (cfg: PlatformConfig) => {
+    setPlatformConfig(cfg);
+    savePlatformConfig(cfg);
+  };
+
+  const handleApproveSubmission = (id: string) => {
+    const target = submissions.find((s) => s.id === id);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const daysToAdd = target.months === 12 ? 365 : 30;
+    const nextList = submissions.map((s) =>
+      s.id === id ? { ...s, status: 'approved' as const, reviewedAt: nowIso } : s
+    );
+    setSubmissions(nextList);
+    savePlatformSubmissions(nextList);
+
+    // Update target shop's paidUntil immediately
+    const shopData = loadShopState(target.shopId);
+    if (shopData) {
+      const baseMs =
+        shopData.paidUntil && new Date(shopData.paidUntil).getTime() > Date.now()
+          ? new Date(shopData.paidUntil).getTime()
+          : Date.now();
+      const newPaidUntil = new Date(baseMs + daysToAdd * 86400000).toISOString();
+      const updatedShop: AppState = {
+        ...shopData,
+        paidUntil: newPaidUntil,
+        payments: shopData.payments.map((p) =>
+          p.id === id ? { ...p, status: 'verified' } : p
+        ),
+      };
+      saveShopState(updatedShop);
+      if (state?.shopId === target.shopId) {
+        setState(updatedShop);
+      }
+      if (cloudUser) {
+        saveShopCloud(cloudUser.uid, updatedShop).catch(() => undefined);
+      }
+    }
+  };
+
+  const handleRejectSubmission = (id: string, reason: string) => {
+    const target = submissions.find((s) => s.id === id);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const nextList = submissions.map((s) =>
+      s.id === id
+        ? { ...s, status: 'rejected' as const, rejectReason: reason, reviewedAt: nowIso }
+        : s
+    );
+    setSubmissions(nextList);
+    savePlatformSubmissions(nextList);
+
+    const shopData = loadShopState(target.shopId);
+    if (shopData) {
+      const updatedShop: AppState = {
+        ...shopData,
+        payments: shopData.payments.map((p) =>
+          p.id === id ? { ...p, status: 'rejected', rejectReason: reason } : p
+        ),
+      };
+      saveShopState(updatedShop);
+      if (state?.shopId === target.shopId) {
+        setState(updatedShop);
+      }
+    }
   };
 
   const handleSaveSettings = (patch: {
@@ -802,6 +909,23 @@ export function App() {
     );
   }
 
+  // Dedicated Platform Super Admin Dashboard (strictly separate from Shop Owner Admin)
+  if (platformAdminMode && cloudUser && isPlatformAdminEmail(cloudUser.email)) {
+    return (
+      <PlatformAdminView
+        adminEmail={cloudUser.email || ''}
+        config={platformConfig}
+        submissions={submissions}
+        shops={shopsIndex}
+        onSaveConfig={handleSavePlatformConfig}
+        onApproveSubmission={handleApproveSubmission}
+        onRejectSubmission={handleRejectSubmission}
+        onNotify={(m) => showToast(m)}
+        onExit={() => setPlatformAdminMode(false)}
+      />
+    );
+  }
+
   // Not signed in (outside customer QR mode) or no active shop -> strict 3-role Login Portal
   if (!state || (!cloudUser && !customerModeTable)) {
     return (
@@ -809,6 +933,8 @@ export function App() {
         <ShopPortal
           shops={shopsIndex}
           userEmail={cloudUser?.email || null}
+          isPlatformAdmin={isPlatformAdminEmail(cloudUser?.email)}
+          announcement={platformConfig.announcement}
           cloudBusy={cloudBusy}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
@@ -825,6 +951,7 @@ export function App() {
             setKitchenMode(false);
             setCustomerModeTable(tableLabel);
           }}
+          onEnterPlatformAdmin={() => setPlatformAdminMode(true)}
           onDeleteShop={handleDeleteShop}
           onCreateShop={handleCreateShop}
           onOpenInstall={() => setInstallOpen(true)}
@@ -1050,14 +1177,13 @@ export function App() {
               )}
               {validTab === 'billing' && (
                 <BillingTab
-                  shopPromptPay={state.shopPromptPay}
-                  billing={state.billing}
+                  platformConfig={platformConfig}
                   trialStartedAt={state.trialStartedAt}
-                  trialDays={state.trialDays}
+                  trialDays={platformConfig.trialDays || state.trialDays}
+                  paidUntil={state.paidUntil}
                   payments={state.payments}
                   onSubmitPayment={handleSubmitPayment}
                   onNotify={(m) => showToast(m)}
-                  onGoToSettings={() => setTab('settings')}
                 />
               )}
               {validTab === 'settings' && (

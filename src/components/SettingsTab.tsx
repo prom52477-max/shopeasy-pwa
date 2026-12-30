@@ -197,7 +197,10 @@ export function SettingsTab({
 
       {/* Shop & PromptPay Config */}
       <form onSubmit={handleSave} className="space-y-4 rounded-3xl border border-line bg-surface p-5" noValidate>
-        <h2 className="text-base font-bold text-ink">ข้อมูลร้าน &amp; พร้อมเพย์ของร้าน</h2>
+        <h2 className="text-base font-bold text-ink">ข้อมูลร้าน &amp; พร้อมเพย์รับเงินจากลูกค้า</h2>
+        <p className="-mt-2 text-xs text-ink-muted">
+          บัญชีนี้ใช้สร้าง QR ให้ลูกค้าของร้านสแกนจ่ายเท่านั้น (แยกจากค่าแพ็กเกจเว็บ)
+        </p>
 
         <div>
           <label htmlFor="set-shop" className="mb-1 block text-sm font-semibold text-ink">
@@ -235,7 +238,7 @@ export function SettingsTab({
 
         <div>
           <label htmlFor="set-acc" className="mb-1 block text-sm font-semibold text-ink">
-            ชื่อบัญชีผู้รับเงิน
+            ชื่อบัญชีผู้รับเงินของร้าน
           </label>
           <input
             id="set-acc"
@@ -248,43 +251,6 @@ export function SettingsTab({
             }}
             className="min-h-[48px] w-full rounded-2xl border border-line bg-paper px-4 text-base text-ink outline-none focus:border-forest"
           />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 border-t border-line pt-4">
-          <div>
-            <label htmlFor="set-mprice" className="mb-1 block text-xs font-semibold text-ink-muted">
-              แพ็กเกจรายเดือน (฿)
-            </label>
-            <input
-              id="set-mprice"
-              type="number"
-              inputMode="numeric"
-              min="1"
-              value={monthlyPrice}
-              onChange={(e) => {
-                setMonthlyPrice(e.target.value);
-                if (error) setError('');
-              }}
-              className="tabular-nums min-h-[46px] w-full rounded-2xl border border-line bg-paper px-3 text-base text-ink outline-none focus:border-forest"
-            />
-          </div>
-          <div>
-            <label htmlFor="set-yprice" className="mb-1 block text-xs font-semibold text-ink-muted">
-              แพ็กเกจรายปี (฿)
-            </label>
-            <input
-              id="set-yprice"
-              type="number"
-              inputMode="numeric"
-              min="1"
-              value={yearlyPrice}
-              onChange={(e) => {
-                setYearlyPrice(e.target.value);
-                if (error) setError('');
-              }}
-              className="tabular-nums min-h-[46px] w-full rounded-2xl border border-line bg-paper px-3 text-base text-ink outline-none focus:border-forest"
-            />
-          </div>
         </div>
 
         {error && <p role="alert" className="text-sm font-medium text-terra">{error}</p>}

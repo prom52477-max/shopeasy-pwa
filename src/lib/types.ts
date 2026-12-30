@@ -77,7 +77,9 @@ export interface PaymentRecord {
   months: number;
   transferRef: string;
   slipFileName?: string;
-  status: 'pending' | 'verified';
+  slipImageDataUrl?: string;
+  status: 'pending' | 'verified' | 'rejected';
+  rejectReason?: string;
   createdAt: string;
 }
 

@@ -20,12 +20,15 @@ type PortalRole = 'owner' | 'kitchen' | 'customer';
 interface ShopPortalProps {
   shops: ShopSummary[];
   userEmail?: string | null;
+  isPlatformAdmin?: boolean;
+  announcement?: string;
   cloudBusy?: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
   onSelectShop: (shopId: string) => void;
   onEnterKitchen: (shopId: string) => void;
   onEnterCustomer: (shopId: string, tableLabel: string) => void;
+  onEnterPlatformAdmin?: () => void;
   onDeleteShop: (shopId: string) => void;
   onCreateShop: (opts: {
     shopName: string;
@@ -45,12 +48,15 @@ const TYPE_ICONS: Record<ShopType, typeof Store> = {
 export function ShopPortal({
   shops,
   userEmail,
+  isPlatformAdmin = false,
+  announcement,
   cloudBusy,
   onSignIn,
   onSignOut,
   onSelectShop,
   onEnterKitchen,
   onEnterCustomer,
+  onEnterPlatformAdmin,
   onDeleteShop,
   onCreateShop,
   onOpenInstall,
@@ -113,6 +119,13 @@ export function ShopPortal({
   return (
     <main className="safe-top safe-bottom mx-auto flex min-h-dvh max-w-md flex-col justify-between px-4 py-6">
       <div className="space-y-5">
+        {/* Announcement Banner (configured from Platform Admin) */}
+        {announcement && (
+          <div className="rounded-2xl border border-gold/30 bg-gold-soft px-3.5 py-2.5 text-center text-xs font-bold text-amber-deep">
+            {announcement}
+          </div>
+        )}
+
         {/* Brand */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -135,6 +148,26 @@ export function ShopPortal({
             ลงหน้าจอ
           </button>
         </div>
+
+        {/* Dedicated Platform Super Admin Entry (strictly separate from Shop Owner Admin) */}
+        {isPlatformAdmin && onEnterPlatformAdmin && (
+          <button
+            type="button"
+            onClick={onEnterPlatformAdmin}
+            className="flex w-full items-center justify-between gap-2 rounded-2xl bg-ink px-4 py-3 text-left text-white shadow-xs transition hover:opacity-95"
+          >
+            <span className="flex items-center gap-2.5">
+              <ShieldCheck className="h-5 w-5 text-emerald-300" />
+              <span>
+                <span className="block text-xs font-bold">หลังบ้านแอดมินของเว็บ</span>
+                <span className="block text-[10px] text-white/75">
+                  ตรวจสลิป · ตั้งค่าพร้อมเพย์รับเงินเว็บ · จัดการราคา
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-white/80" />
+          </button>
+        )}
 
         {/* 3-Role Login / Entry Selector */}
         <section className="space-y-2">
