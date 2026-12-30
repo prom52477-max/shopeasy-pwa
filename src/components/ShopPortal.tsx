@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { FeatureFlags, ShopSummary, ShopType } from '../lib/types';
 import { FEATURE_LIST, SHOP_TYPE_PRESETS } from '../lib/shopPresets';
+import { BrandLogo } from './BrandLogo';
 
 type PortalRole = 'owner' | 'kitchen' | 'customer';
 
@@ -129,13 +130,9 @@ export function ShopPortal({
         {/* Brand */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img
-              src="./icon-192.png"
-              alt="สมุดร้านค้า"
-              className="h-12 w-12 rounded-2xl border border-line shadow-sm"
-            />
+            <BrandLogo size={46} />
             <div>
-              <h1 className="text-xl font-bold text-ink">สมุดร้านค้า</h1>
+              <h1 className="text-xl font-bold tracking-tight text-ink">สมุดร้านค้า</h1>
               <p className="text-xs text-ink-muted">ใช้งานง่าย · แยกข้อมูลร้านใครร้านมัน</p>
             </div>
           </div>

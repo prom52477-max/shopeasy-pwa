@@ -10,7 +10,8 @@ import {
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react';
-import { SPRING_SNAPPY } from './components/MotionPrimitives';
+import { SPRING_SNAPPY, TAB_TRANSITIONS } from './components/MotionPrimitives';
+import { BrandLogo } from './components/BrandLogo';
 import { ShopPortal } from './components/ShopPortal';
 import { OrdersTab } from './components/OrdersTab';
 import { MenuTab } from './components/MenuTab';
@@ -1058,17 +1059,17 @@ export function App() {
         <header className="safe-top sticky top-0 z-30 border-b border-line/80 bg-paper/90 backdrop-blur-md">
           <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 pb-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <img
-                src="./icon-192.png"
-                alt=""
-                className="h-10 w-10 shrink-0 rounded-2xl border border-line shadow-sm"
-              />
+              <BrandLogo size={40} />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="truncate text-base font-bold text-ink">{state.shopName}</h1>
+                  <h1 className="truncate text-base font-bold tracking-tight text-ink">
+                    {state.shopName}
+                  </h1>
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
-                      isPro ? 'bg-forest text-white' : 'bg-gold-soft text-amber-deep border border-gold/30'
+                      isPro
+                        ? 'bg-ink text-white'
+                        : 'border border-line bg-surface-muted text-ink-muted'
                     }`}
                   >
                     {isPro ? 'PRO' : 'ทดลองใช้'}
@@ -1090,7 +1091,7 @@ export function App() {
                 whileTap={{ scale: 0.95 }}
                 type="button"
                 onClick={() => setInstallOpen(true)}
-                className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full border border-forest/15 bg-forest-soft px-3 text-xs font-bold text-forest"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-xs font-bold text-ink transition hover:bg-surface-muted"
               >
                 <Smartphone className="h-3.5 w-3.5" />
                 ลงหน้าจอ
@@ -1111,10 +1112,7 @@ export function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={validTab}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              {...TAB_TRANSITIONS[validTab]}
             >
               {validTab === 'orders' && (
                 <OrdersTab

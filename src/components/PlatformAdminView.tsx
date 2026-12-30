@@ -11,12 +11,13 @@ import {
   Megaphone,
   Search,
   Settings2,
-  ShieldCheck,
   Sparkles,
   Store,
   X,
   XCircle,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { BrandLogo } from './BrandLogo';
 import type {
   PlatformConfig,
   PlatformPsychologyFlags,
@@ -175,9 +176,7 @@ export function PlatformAdminView({
       <header className="safe-top sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink text-white">
-              <ShieldCheck className="h-5 w-5" />
-            </span>
+            <BrandLogo size={38} />
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold text-ink">หลังบ้านแอดมินเว็บ</h1>
               <p className="truncate text-[11px] text-ink-muted">{adminEmail}</p>
@@ -226,8 +225,25 @@ export function PlatformAdminView({
           })}
         </nav>
 
-        {/* Main Content */}
+        {/* Main Content with distinct per-section animations */}
         <main className="min-w-0 space-y-5">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={section}
+              initial={
+                section === 'overview'
+                  ? { opacity: 0, y: 20 }
+                  : section === 'slips'
+                    ? { opacity: 0, x: -20 }
+                    : section === 'shops'
+                      ? { opacity: 0, scale: 0.96 }
+                      : { opacity: 0, x: 22 }
+              }
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              className="space-y-5"
+            >
           {/* 1. OVERVIEW */}
           {section === 'overview' && (
             <div className="space-y-5">
@@ -781,6 +797,8 @@ export function PlatformAdminView({
               </div>
             </form>
           )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 

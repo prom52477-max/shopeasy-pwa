@@ -333,24 +333,22 @@ export function LedgerTab({
         <ShopCalculators expectedCashNet={summary.cashNet} />
       ) : (
         <>
-      {/* Craft Hero Summary Card */}
+      {/* 21st.dev Pure White Shimmer-Border Hero Summary Card */}
       <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={SPRING_SNAPPY}
-        className="hero-craft relative overflow-hidden rounded-[28px] p-5 text-white"
+        className="hero-craft relative overflow-hidden rounded-[28px] p-5 text-ink"
       >
-        <div className="pointer-events-none absolute -top-12 -right-12 h-36 w-36 rounded-full bg-gold/15 blur-2xl" />
-
         <div className="relative mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-medium text-white/90">
+          <span className="text-sm font-medium text-ink-muted">
             {scope === 'today'
               ? 'ยอดสุทธิวันนี้'
               : scope === 'yesterday'
                 ? 'ยอดสุทธิเมื่อวาน'
                 : 'ยอดสุทธิทั้งหมด'}
           </span>
-          <div className="flex rounded-full bg-white/12 p-1 text-xs font-semibold backdrop-blur-sm">
+          <div className="flex rounded-full border border-line bg-surface-muted p-1 text-xs font-semibold">
             {(
               [
                 { k: 'today', label: 'วันนี้' },
@@ -371,14 +369,14 @@ export function LedgerTab({
                   setScope(opt.k);
                 }}
                 className={`relative inline-flex min-h-[32px] items-center gap-1 rounded-full px-3 transition ${
-                  scope === opt.k ? 'text-forest' : 'text-white/90'
+                  scope === opt.k ? 'text-white' : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 {scope === opt.k && (
                   <motion.span
                     layoutId="ledger-scope-pill"
                     transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-full bg-white"
+                    className="absolute inset-0 rounded-full bg-ink"
                   />
                 )}
                 <span className="relative z-10 inline-flex items-center gap-1">
@@ -390,48 +388,48 @@ export function LedgerTab({
           </div>
         </div>
 
-        <p className="relative text-4xl font-bold tracking-tight">
+        <p className="relative text-4xl font-bold tracking-tight text-ink">
           <AnimatedBaht value={summary.net} />
         </p>
 
-        <div className="relative mt-4 grid grid-cols-2 gap-3 border-t border-white/15 pt-3.5">
+        <div className="relative mt-4 grid grid-cols-2 gap-3 border-t border-line pt-3.5">
           <div>
-            <p className="flex items-center gap-1 text-xs text-white/85">
-              <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-300" /> ขายได้รวม
+            <p className="flex items-center gap-1 text-xs text-ink-muted">
+              <ArrowDownLeft className="h-3.5 w-3.5 text-ink" /> ขายได้รวม
             </p>
-            <p className="text-lg font-bold">
+            <p className="text-lg font-bold text-ink">
               <AnimatedBaht value={summary.income} />
             </p>
           </div>
           <div>
-            <p className="flex items-center gap-1 text-xs text-white/85">
-              <ArrowUpRight className="h-3.5 w-3.5 text-amber-300" /> จ่ายออกรวม
+            <p className="flex items-center gap-1 text-xs text-ink-muted">
+              <ArrowUpRight className="h-3.5 w-3.5 text-terra" /> จ่ายออกรวม
             </p>
-            <p className="text-lg font-bold">
+            <p className="text-lg font-bold text-ink">
               <AnimatedBaht value={summary.expense} />
             </p>
           </div>
         </div>
 
-        {/* Cash vs Transfer Proportional Bar */}
-        <div className="relative mt-3.5 rounded-2xl bg-black/15 p-3">
+        {/* Cash vs Transfer Monochrome Proportional Bar */}
+        <div className="relative mt-3.5 rounded-2xl border border-line bg-surface-muted/60 p-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="inline-flex items-center gap-1 text-white/90">
-              <Banknote className="h-3.5 w-3.5 text-gold" /> เงินสด{' '}
+            <span className="inline-flex items-center gap-1 text-ink">
+              <Banknote className="h-3.5 w-3.5 text-ink" /> เงินสด{' '}
               <strong className="tabular-nums">฿{formatBaht(summary.cashNet)}</strong>
             </span>
-            <span className="inline-flex items-center gap-1 text-white/90">
-              <SmartphoneNfc className="h-3.5 w-3.5 text-emerald-300" /> เงินโอน{' '}
-              <strong className="tabular-nums">฿{formatBaht(summary.transferNet)}</strong>
+            <span className="inline-flex items-center gap-1 text-ink-muted">
+              <SmartphoneNfc className="h-3.5 w-3.5 text-ink-muted" /> เงินโอน{' '}
+              <strong className="tabular-nums text-ink">฿{formatBaht(summary.transferNet)}</strong>
             </span>
           </div>
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/15">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-line">
             <motion.div
               animate={{ width: `${summary.cashIn + summary.transferIn > 0 ? summary.cashRatio : 50}%` }}
               transition={{ duration: 0.45, ease: 'easeOut' }}
-              className="h-full bg-gold"
+              className="h-full bg-ink"
             />
-            <div className="h-full flex-1 bg-emerald-300/90" />
+            <div className="h-full flex-1 bg-zinc-400" />
           </div>
         </div>
 
@@ -447,7 +445,7 @@ export function LedgerTab({
               }
               handleCopyCloseSummary();
             }}
-            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-white/14 px-2.5 text-xs font-semibold text-white"
+            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl border border-line bg-white px-2.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
           >
             {isPro ? <Copy className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
             {isPro ? 'สรุปส่ง LINE' : 'ส่ง LINE (Pro)'}
@@ -463,7 +461,7 @@ export function LedgerTab({
               }
               handleExportCsv();
             }}
-            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl bg-white/14 px-2.5 text-xs font-semibold text-white"
+            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl border border-line bg-white px-2.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
           >
             {isPro ? <FileSpreadsheet className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
             {isPro ? 'โหลด Excel' : 'Excel (Pro)'}

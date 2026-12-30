@@ -1,41 +1,44 @@
 @import "tailwindcss";
 
 /*
- * Design System refreshed from open-source references:
- * - shadcn/ui dashboard (crisp light neutrals, hairline borders, clear hierarchy)
- * - Tremor analytics (clean tabular KPI cards, calm emerald financial accent)
+ * 21st.dev-inspired Pure White Monochrome Design System
+ * - Pure #FFFFFF canvas & cards everywhere
+ * - Hairline #E4E4E7 borders + crisp #09090B obsidian ink
+ * - Zero heavy colored backgrounds or generic green gradients
  */
 @theme {
-  --color-paper: #f8fafc;
+  --color-paper: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-muted: #f1f5f9;
-  --color-line: #e2e8f0;
-  --color-ink: #0f172a;
-  --color-ink-muted: #64748b;
-  --color-forest: #0f766e;
-  --color-forest-mid: #115e59;
-  --color-forest-soft: #f0fdfa;
-  --color-gold: #d97706;
-  --color-gold-soft: #fffbeb;
-  --color-terra: #be123c;
-  --color-terra-soft: #fff1f2;
+  --color-surface-muted: #f4f4f5;
+  --color-line: #e4e4e7;
+  --color-ink: #09090b;
+  --color-ink-muted: #71717a;
+  --color-forest: #09090b;
+  --color-forest-mid: #27272a;
+  --color-forest-soft: #f4f4f5;
+  --color-gold: #18181b;
+  --color-gold-soft: #fafafa;
+  --color-terra: #b91c1c;
+  --color-terra-soft: #fef2f2;
   --color-amber-deep: #92400e;
-  --color-amber-soft: #fef3c7;
+  --color-amber-soft: #fffbeb;
   --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 :root {
   color-scheme: light;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #ffffff;
+  color: #09090b;
   font-family: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #ffffff;
+  background-image: radial-gradient(rgba(9, 9, 11, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #09090b;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -51,17 +54,54 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean shadcn/ui hairline card */
+/* 21st.dev hairline gallery card */
 .card-craft {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03), 0 4px 16px rgba(9, 9, 11, 0.025);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.card-craft:hover {
+  border-color: #d4d4d8;
 }
 
-/* Crisp Tremor-inspired primary financial summary panel */
+/* Pure white featured card with subtle monochrome border shimmer */
+@keyframes borderShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
 .hero-craft {
-  background: linear-gradient(145deg, #0f766e 0%, #115e59 100%);
-  box-shadow: 0 8px 24px rgba(15, 118, 110, 0.16), 0 1px 3px rgba(15, 23, 42, 0.08);
+  position: relative;
+  background: #ffffff;
+  color: #09090b;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04), 0 14px 36px rgba(9, 9, 11, 0.06);
+}
+.hero-craft::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(90deg, #e4e4e7 0%, #09090b 50%, #e4e4e7 100%);
+  background-size: 200% 100%;
+  animation: borderShimmer 5.5s linear infinite;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-craft::before {
+    animation: none;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
