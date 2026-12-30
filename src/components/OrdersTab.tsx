@@ -24,6 +24,7 @@ interface OrdersTabProps {
   orders: ShopOrder[];
   voiceEnabled: boolean;
   shopPromptPay: ShopConfig;
+  kitchenMode?: boolean;
   onChangeStatus: (id: string, status: OrderStatus) => void;
   onMarkPaid: (id: string, method: PaymentMethod) => void;
   onMarkPaidSplit: (id: string, cashAmount: number, transferAmount: number) => void;
@@ -69,6 +70,7 @@ export function OrdersTab({
   orders,
   voiceEnabled,
   shopPromptPay,
+  kitchenMode = false,
   onChangeStatus,
   onMarkPaid,
   onMarkPaidSplit,
@@ -232,7 +234,11 @@ export function OrdersTab({
 
       {/* Live KDS Status Strip */}
       {filter === 'active' && (
-        <div className="card-craft grid grid-cols-4 divide-x divide-line rounded-2xl py-2.5 text-center">
+        <div
+          className={`card-craft grid divide-x divide-line rounded-2xl py-2.5 text-center ${
+            kitchenMode ? 'grid-cols-3' : 'grid-cols-4'
+          }`}
+        >
           <div>
             <p className="text-[10px] font-semibold text-ink-muted">รอทำ</p>
             <p className="tabular-nums text-base font-bold text-terra">{kdsStats.waiting}</p>
@@ -245,12 +251,14 @@ export function OrdersTab({
             <p className="text-[10px] font-semibold text-ink-muted">พร้อมเสิร์ฟ</p>
             <p className="tabular-nums text-base font-bold text-forest">{kdsStats.served}</p>
           </div>
-          <div>
-            <p className="text-[10px] font-semibold text-ink-muted">ยอดเปิดบิล</p>
-            <p className="tabular-nums text-sm font-bold text-ink">
-              ฿{formatBaht(kdsStats.openTotal)}
-            </p>
-          </div>
+          {!kitchenMode && (
+            <div>
+              <p className="text-[10px] font-semibold text-ink-muted">ยอดเปิดบิล</p>
+              <p className="tabular-nums text-sm font-bold text-ink">
+                ฿{formatBaht(kdsStats.openTotal)}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -280,7 +288,9 @@ export function OrdersTab({
               }`}
             >
               <span>{label}</span>
-              {sum > 0 && <span className="tabular-nums opacity-80">฿{formatBaht(sum)}</span>}
+              {!kitchenMode && sum > 0 && (
+                <span className="tabular-nums opacity-80">฿{formatBaht(sum)}</span>
+              )}
             </button>
           ))}
         </div>
@@ -375,7 +385,7 @@ export function OrdersTab({
                         )}
                       </div>
                     </div>
-                    {order.total > 0 && (
+                    {!kitchenMode && order.total > 0 && (
                       <p className="tabular-nums shrink-0 text-xl font-bold text-forest">
                         ฿{formatBaht(order.total)}
                       </p>
@@ -389,9 +399,11 @@ export function OrdersTab({
                           <span className="text-ink">
                             <strong className="tabular-nums text-forest">{i.qty}×</strong> {i.name}
                           </span>
-                          <span className="tabular-nums text-ink-muted">
-                            ฿{formatBaht(i.price * i.qty)}
-                          </span>
+                          {!kitchenMode && (
+                            <span className="tabular-nums text-ink-muted">
+                              ฿{formatBaht(i.price * i.qty)}
+                            </span>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -438,7 +450,7 @@ export function OrdersTab({
                             เสร็จทั้งใบ
                           </motion.button>
                         )}
-                        {isActive && (
+                        {!kitchenMode && isActive && (
                           <motion.button
                             whileTap={{ scale: 0.96 }}
                             type="button"
@@ -451,14 +463,16 @@ export function OrdersTab({
                         )}
                       </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onDeleteOrder(order.id)}
-                      aria-label={`ลบออเดอร์ #${order.orderNumber}`}
-                      className="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-line text-ink-muted hover:text-terra"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {!kitchenMode && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteOrder(order.id)}
+                        aria-label={`ลบออเดอร์ #${order.orderNumber}`}
+                        className="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-line text-ink-muted hover:text-terra"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </motion.li>
               );

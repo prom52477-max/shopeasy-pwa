@@ -106,6 +106,9 @@ export function App() {
   const [customerModeTable, setCustomerModeTable] = useState<string | null>(
     orderModeShopId ? orderModeTable : null
   );
+  const [kitchenMode, setKitchenMode] = useState<boolean>(
+    () => initialParams.get('mode') === 'kitchen' && Boolean(initialParams.get('shop'))
+  );
   const [storageError, setStorageError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>(() => {
     const t = initialParams.get('tab');
@@ -786,7 +789,19 @@ export function App() {
           cloudBusy={cloudBusy}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
-          onSelectShop={handleSelectShop}
+          onSelectShop={(shopId) => {
+            setKitchenMode(false);
+            handleSelectShop(shopId);
+          }}
+          onEnterKitchen={(shopId) => {
+            handleSelectShop(shopId);
+            setKitchenMode(true);
+          }}
+          onEnterCustomer={(shopId, tableLabel) => {
+            handleSelectShop(shopId);
+            setKitchenMode(false);
+            setCustomerModeTable(tableLabel);
+          }}
           onDeleteShop={handleDeleteShop}
           onCreateShop={handleCreateShop}
           onOpenInstall={() => setInstallOpen(true)}
@@ -799,6 +814,51 @@ export function App() {
           isStandalone={isStandalone}
         />
       </>
+    );
+  }
+
+  // Dedicated Kitchen Display Mode (restricted staff view — hides all money, ledger, credit, billing & settings)
+  if (kitchenMode) {
+    return (
+      <div className="min-h-dvh bg-paper pb-10">
+        <header className="safe-top sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold text-ink">จอครัว · {state.shopName}</h1>
+              <p className="text-xs font-semibold text-amber-deep">
+                โหมดพนักงานครัว (ซ่อนยอดขายและข้อมูลการเงิน)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setKitchenMode(false);
+                setState(null);
+              }}
+              className="min-h-[40px] shrink-0 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink"
+            >
+              สลับฝั่ง / ออก
+            </button>
+          </div>
+        </header>
+        <main className="mx-auto max-w-2xl px-4 pt-4">
+          <OrdersTab
+            orders={state.orders}
+            voiceEnabled={state.features.voiceAlert}
+            shopPromptPay={state.shopPromptPay}
+            kitchenMode
+            onChangeStatus={handleChangeOrderStatus}
+            onMarkPaid={handleMarkOrderPaid}
+            onMarkPaidSplit={handleMarkOrderPaidSplit}
+            onDeleteOrder={handleDeleteOrder}
+            onOpenCustomerPreview={(lbl) => {
+              setKitchenMode(false);
+              setCustomerModeTable(lbl);
+            }}
+            onTestVoice={() => playNewOrderAlert('โต๊ะ 1', 'order')}
+          />
+        </main>
+      </div>
     );
   }
 
