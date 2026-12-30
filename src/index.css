@@ -1,38 +1,41 @@
 @import "tailwindcss";
 
+/*
+ * Design System refreshed from open-source references:
+ * - shadcn/ui dashboard (crisp light neutrals, hairline borders, clear hierarchy)
+ * - Tremor analytics (clean tabular KPI cards, calm emerald financial accent)
+ */
 @theme {
-  --color-paper: #f6f1e7;
+  --color-paper: #f8fafc;
   --color-surface: #ffffff;
-  --color-surface-muted: #ede6d9;
-  --color-line: #e2d9c8;
-  --color-ink: #1a1815;
-  --color-ink-muted: #5c5347;
-  --color-forest: #0c3b2e;
-  --color-forest-mid: #165442;
-  --color-forest-soft: #e3efe9;
-  --color-gold: #c8922e;
-  --color-gold-soft: #fbf2de;
-  --color-terra: #9a3412;
-  --color-terra-soft: #fcece5;
-  --color-amber-deep: #854304;
-  --color-amber-soft: #fdf2dc;
+  --color-surface-muted: #f1f5f9;
+  --color-line: #e2e8f0;
+  --color-ink: #0f172a;
+  --color-ink-muted: #64748b;
+  --color-forest: #0f766e;
+  --color-forest-mid: #115e59;
+  --color-forest-soft: #f0fdfa;
+  --color-gold: #d97706;
+  --color-gold-soft: #fffbeb;
+  --color-terra: #be123c;
+  --color-terra-soft: #fff1f2;
+  --color-amber-deep: #92400e;
+  --color-amber-soft: #fef3c7;
   --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 :root {
   color-scheme: light;
-  background-color: #f6f1e7;
-  color: #1a1815;
+  background-color: #f8fafc;
+  color: #0f172a;
   font-family: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background-color: #f6f1e7;
-  background-image: radial-gradient(rgba(12, 59, 46, 0.055) 1px, transparent 1px);
-  background-size: 22px 22px;
-  color: #1a1815;
+  background-color: #f8fafc;
+  color: #0f172a;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -48,15 +51,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Clean shadcn/ui hairline card */
 .card-craft {
   background: #ffffff;
-  border: 1px solid #e2d9c8;
-  box-shadow: 0 2px 12px rgba(26, 24, 21, 0.04), 0 1px 2px rgba(26, 24, 21, 0.03);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
+/* Crisp Tremor-inspired primary financial summary panel */
 .hero-craft {
-  background: linear-gradient(145deg, #0c3b2e 0%, #145240 68%, #0a2f24 100%);
-  box-shadow: 0 14px 32px rgba(12, 59, 46, 0.22), 0 2px 6px rgba(12, 59, 46, 0.14);
+  background: linear-gradient(145deg, #0f766e 0%, #115e59 100%);
+  box-shadow: 0 8px 24px rgba(15, 118, 110, 0.16), 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .no-scrollbar::-webkit-scrollbar {

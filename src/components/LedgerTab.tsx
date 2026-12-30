@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
+  Calculator,
   Copy,
   CopyPlus,
   FileSpreadsheet,
@@ -25,6 +26,7 @@ import {
   isYesterday,
 } from '../lib/storage';
 import { AnimatedBaht, SPRING_SNAPPY, SpringSheet } from './MotionPrimitives';
+import { ShopCalculators } from './ShopCalculators';
 
 const INCOME_CATEGORIES = ['ขายหน้าร้าน', 'เดลิเวอรี่', 'รับคืนเงินเชื่อ', 'รายรับอื่น'];
 const EXPENSE_CATEGORIES = ['ซื้อของเข้าร้าน', 'ค่าไฟ/ค่าน้ำ', 'ค่าแรง/ค่าเช่า', 'รายจ่ายอื่น'];
@@ -80,6 +82,7 @@ export function LedgerTab({
   const [error, setError] = useState('');
   const [scope, setScope] = useState<'today' | 'yesterday' | 'all'>('today');
   const [query, setQuery] = useState('');
+  const [ledgerView, setLedgerView] = useState<'summary' | 'calc'>('summary');
 
   const trialFull = !isPro && entries.length >= TRIAL_LIMITS.maxLedgerEntries;
 
@@ -303,6 +306,33 @@ export function LedgerTab({
 
   return (
     <div className="space-y-4">
+      {/* Clean shadcn-style pill switcher: Summary vs Shop Calculators */}
+      <div className="card-craft grid grid-cols-2 rounded-2xl p-1 text-xs font-bold">
+        <button
+          type="button"
+          onClick={() => setLedgerView('summary')}
+          className={`min-h-[40px] rounded-xl transition ${
+            ledgerView === 'summary' ? 'bg-forest text-white shadow-xs' : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          สรุปรายรับ-รายจ่าย
+        </button>
+        <button
+          type="button"
+          onClick={() => setLedgerView('calc')}
+          className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl transition ${
+            ledgerView === 'calc' ? 'bg-forest text-white shadow-xs' : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          <Calculator className="h-3.5 w-3.5" />
+          เครื่องช่วยคิดเงิน
+        </button>
+      </div>
+
+      {ledgerView === 'calc' ? (
+        <ShopCalculators expectedCashNet={summary.cashNet} />
+      ) : (
+        <>
       {/* Craft Hero Summary Card */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
@@ -586,6 +616,8 @@ export function LedgerTab({
           </ul>
         )}
       </section>
+        </>
+      )}
 
       {/* Spring-Animated Bottom Sheet */}
       <SpringSheet

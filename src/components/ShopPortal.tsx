@@ -123,7 +123,7 @@ export function ShopPortal({
             />
             <div>
               <h1 className="text-xl font-bold text-ink">สมุดร้านค้า</h1>
-              <p className="text-xs text-ink-muted">เข้าสู่ระบบแยกฝั่งชัดเจน · ปลอดภัยด้วย Firebase</p>
+              <p className="text-xs text-ink-muted">ใช้งานง่าย · แยกข้อมูลร้านใครร้านมัน</p>
             </div>
           </div>
           <button
@@ -195,7 +195,7 @@ export function ShopPortal({
                   className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-forest text-sm font-bold text-white shadow-sm disabled:opacity-60"
                 >
                   <ShieldCheck className="h-5 w-5" />
-                  {cloudBusy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google (Firebase Auth)'}
+                  {cloudBusy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}
                 </button>
               </section>
             ) : (
@@ -578,7 +578,7 @@ export function ShopPortal({
       </div>
 
       <p className="mt-6 text-center text-[11px] leading-relaxed text-ink-muted">
-        สิทธิ์ฝั่งแอดมินป้องกันด้วย Firebase Auth (Google Sign-In) + Firestore Security Rules
+        เข้าสู่ระบบด้วย Google เพื่อความปลอดภัย แยกข้อมูลร้านใครร้านมัน
       </p>
     </main>
   );
