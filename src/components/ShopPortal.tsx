@@ -174,258 +174,277 @@ export function ShopPortal({
         {/* ROLE: OWNER / ADMIN */}
         {role === 'owner' && (
           <div className="space-y-4">
-            {/* Firebase Auth Google Sign-In Card */}
-            <div className="card-craft space-y-2.5 rounded-2xl p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-bold text-forest">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    {userEmail ? 'ยืนยันตัวตนเจ้าของร้านแล้ว' : 'ล็อกอินเจ้าของร้าน / แอดมิน'}
-                  </p>
-                  <p className="mt-0.5 truncate text-xs text-ink-muted">
-                    {userEmail
-                      ? userEmail
-                      : 'ใช้ Google Sign-In ผ่าน Firebase Auth (ไม่เก็บรหัสผ่านเองให้เสี่ยงรั่ว)'}
+            {/* Strict Login Gate when NOT signed in */}
+            {!userEmail ? (
+              <section className="card-craft space-y-4 rounded-3xl p-5 text-center">
+                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-forest-soft text-forest">
+                  <ShieldCheck className="h-7 w-7" />
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-ink">เข้าสู่ระบบก่อนใช้งาน</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                    เพื่อความปลอดภัยและแยกข้อมูลของแต่ละร้านให้ชัดเจน ต้องล็อกอินด้วยบัญชีก่อนเข้าใช้งาน
+                    <br />
+                    <strong>ข้อมูลที่ไม่ได้ล็อกอินจะถูกล้างออกอัตโนมัติ</strong>
                   </p>
                 </div>
-                {userEmail && (
-                  <button
-                    type="button"
-                    onClick={onSignOut}
-                    className="min-h-[34px] shrink-0 rounded-xl border border-line bg-paper px-2.5 text-[11px] font-bold text-ink"
-                  >
-                    ออก
-                  </button>
-                )}
-              </div>
-
-              {!userEmail && (
                 <button
                   type="button"
                   disabled={cloudBusy}
                   onClick={onSignIn}
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ink text-sm font-bold text-white disabled:opacity-60"
+                  className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-forest text-sm font-bold text-white shadow-sm disabled:opacity-60"
                 >
-                  <ShieldCheck className="h-4 w-4" />
-                  {cloudBusy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google (แนะนำ)'}
-                </button>
-              )}
-            </div>
-
-            {/* Existing Shops Switcher */}
-            {!creating && shops.length > 0 && (
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-ink">เลือกร้านของคุณ (แอดมิน)</h2>
-                  <span className="text-xs font-medium text-ink-muted">{shops.length} ร้าน</span>
-                </div>
-
-                <ul className="space-y-2.5">
-                  {shops.map((s) => {
-                    const Icon = TYPE_ICONS[s.shopType];
-                    return (
-                      <li
-                        key={s.shopId}
-                        className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-2"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onSelectShop(s.shopId)}
-                          className="flex min-h-[56px] flex-1 items-center gap-3 rounded-xl px-2 text-left active:bg-paper"
-                        >
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-forest-soft text-forest">
-                            <Icon className="h-5 w-5" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-base font-bold text-ink">
-                              {s.shopName}
-                            </span>
-                            <span className="block text-xs text-ink-muted">
-                              {SHOP_TYPE_PRESETS[s.shopType].shortLabel}
-                            </span>
-                          </span>
-                          <ChevronRight className="h-5 w-5 text-ink-muted" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `ต้องการลบร้าน "${s.shopName}" และข้อมูลทั้งหมดของร้านนี้หรือไม่?`
-                              )
-                            ) {
-                              onDeleteShop(s.shopId);
-                            }
-                          }}
-                          aria-label={`ลบร้าน ${s.shopName}`}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-terra-soft hover:text-terra"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShopName('');
-                    setError('');
-                    setCreating(true);
-                  }}
-                  className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-forest text-base font-bold text-white"
-                >
-                  <Plus className="h-5 w-5" />
-                  สร้างร้านใหม่
+                  <ShieldCheck className="h-5 w-5" />
+                  {cloudBusy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google (Firebase Auth)'}
                 </button>
               </section>
-            )}
+            ) : (
+              <>
+                <div className="card-craft flex items-center justify-between gap-2 rounded-2xl p-3.5">
+                  <div className="min-w-0">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-bold text-forest">
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                      ยืนยันตัวตนเจ้าของร้านแล้ว
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-ink-muted">{userEmail}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="min-h-[36px] shrink-0 rounded-xl border border-line bg-paper px-3 text-xs font-bold text-ink"
+                  >
+                    ออกจากระบบ
+                  </button>
+                </div>
 
-            {/* Create New Shop Wizard */}
-            {creating && (
-              <form onSubmit={handleCreate} className="space-y-4" noValidate>
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-ink">สร้างร้านของคุณ</h2>
-                  {shops.length > 0 && (
+                {/* Existing Shops Switcher */}
+                {!creating && shops.length > 0 && (
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-bold text-ink">เลือกร้านของคุณ (แอดมิน)</h2>
+                      <span className="text-xs font-medium text-ink-muted">
+                        {shops.length} ร้าน
+                      </span>
+                    </div>
+
+                    <ul className="space-y-2.5">
+                      {shops.map((s) => {
+                        const Icon = TYPE_ICONS[s.shopType];
+                        return (
+                          <li
+                            key={s.shopId}
+                            className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectShop(s.shopId)}
+                              className="flex min-h-[56px] flex-1 items-center gap-3 rounded-xl px-2 text-left active:bg-paper"
+                            >
+                              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-forest-soft text-forest">
+                                <Icon className="h-5 w-5" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-base font-bold text-ink">
+                                  {s.shopName}
+                                </span>
+                                <span className="block text-xs text-ink-muted">
+                                  {SHOP_TYPE_PRESETS[s.shopType].shortLabel}
+                                </span>
+                              </span>
+                              <ChevronRight className="h-5 w-5 text-ink-muted" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `ต้องการลบร้าน "${s.shopName}" และข้อมูลทั้งหมดของร้านนี้หรือไม่?`
+                                  )
+                                ) {
+                                  onDeleteShop(s.shopId);
+                                }
+                              }}
+                              aria-label={`ลบร้าน ${s.shopName}`}
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-terra-soft hover:text-terra"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
                     <button
                       type="button"
-                      onClick={() => setCreating(false)}
-                      className="min-h-[36px] rounded-xl bg-surface-muted px-3 text-xs font-semibold text-ink"
+                      onClick={() => {
+                        setShopName('');
+                        setError('');
+                        setCreating(true);
+                      }}
+                      className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-forest text-base font-bold text-white"
                     >
-                      กลับไปเลือกร้าน
+                      <Plus className="h-5 w-5" />
+                      สร้างร้านใหม่
                     </button>
-                  )}
-                </div>
+                  </section>
+                )}
 
-                <div>
-                  <label
-                    htmlFor="portal-shop-name"
-                    className="mb-1.5 block text-sm font-bold text-ink"
-                  >
-                    1. ชื่อร้าน *
-                  </label>
-                  <input
-                    id="portal-shop-name"
-                    type="text"
-                    placeholder="เช่น หมูกระทะหน้าซอย / ร้านป้าแดง"
-                    value={shopName}
-                    aria-invalid={Boolean(error)}
-                    onChange={(e) => {
-                      setShopName(e.target.value);
-                      if (error) setError('');
-                    }}
-                    className="min-h-[52px] w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-ink outline-none focus:border-forest"
-                  />
-                </div>
-
-                <div>
-                  <p className="mb-1.5 text-sm font-bold text-ink">2. เลือกประเภทร้าน</p>
-                  <div className="space-y-2">
-                    {(['restaurant', 'retail', 'online'] as ShopType[]).map((t) => {
-                      const preset = SHOP_TYPE_PRESETS[t];
-                      const Icon = TYPE_ICONS[t];
-                      const active = shopType === t;
-                      return (
+                {/* Create New Shop Wizard */}
+                {creating && (
+                  <form onSubmit={handleCreate} className="space-y-4" noValidate>
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-lg font-bold text-ink">สร้างร้านของคุณ</h2>
+                      {shops.length > 0 && (
                         <button
-                          key={t}
                           type="button"
-                          aria-pressed={active}
-                          onClick={() => pickType(t)}
-                          className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
-                            active ? 'border-forest bg-forest-soft' : 'border-line bg-surface'
-                          }`}
+                          onClick={() => setCreating(false)}
+                          className="min-h-[36px] rounded-xl bg-surface-muted px-3 text-xs font-semibold text-ink"
                         >
-                          <span
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                              active ? 'bg-forest text-white' : 'bg-surface-muted text-ink-muted'
-                            }`}
-                          >
-                            <Icon className="h-5 w-5" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-bold text-ink">{preset.label}</span>
-                            <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
-                              {preset.description}
-                            </span>
-                          </span>
+                          กลับไปเลือกร้าน
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                      )}
+                    </div>
 
-                <div>
-                  <p className="mb-1.5 text-sm font-bold text-ink">3. เลือกเปิด/ปิดฟีเจอร์เองได้เลย</p>
-                  <div className="space-y-2 rounded-2xl border border-line bg-surface p-3">
-                    {FEATURE_LIST.map((f) => {
-                      const on = features[f.key];
-                      return (
-                        <button
-                          key={f.key}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => toggleFeature(f.key)}
-                          className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-paper"
+                    <div>
+                      <label
+                        htmlFor="portal-shop-name"
+                        className="mb-1.5 block text-sm font-bold text-ink"
+                      >
+                        1. ชื่อร้าน *
+                      </label>
+                      <input
+                        id="portal-shop-name"
+                        type="text"
+                        placeholder="เช่น หมูกระทะหน้าซอย / ร้านป้าแดง"
+                        value={shopName}
+                        aria-invalid={Boolean(error)}
+                        onChange={(e) => {
+                          setShopName(e.target.value);
+                          if (error) setError('');
+                        }}
+                        className="min-h-[52px] w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-ink outline-none focus:border-forest"
+                      />
+                    </div>
+
+                    <div>
+                      <p className="mb-1.5 text-sm font-bold text-ink">2. เลือกประเภทร้าน</p>
+                      <div className="space-y-2">
+                        {(['restaurant', 'retail', 'online'] as ShopType[]).map((t) => {
+                          const preset = SHOP_TYPE_PRESETS[t];
+                          const Icon = TYPE_ICONS[t];
+                          const active = shopType === t;
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => pickType(t)}
+                              className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                                active ? 'border-forest bg-forest-soft' : 'border-line bg-surface'
+                              }`}
+                            >
+                              <span
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                                  active
+                                    ? 'bg-forest text-white'
+                                    : 'bg-surface-muted text-ink-muted'
+                                }`}
+                              >
+                                <Icon className="h-5 w-5" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-bold text-ink">
+                                  {preset.label}
+                                </span>
+                                <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+                                  {preset.description}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="mb-1.5 text-sm font-bold text-ink">
+                        3. เลือกเปิด/ปิดฟีเจอร์เองได้เลย
+                      </p>
+                      <div className="space-y-2 rounded-2xl border border-line bg-surface p-3">
+                        {FEATURE_LIST.map((f) => {
+                          const on = features[f.key];
+                          return (
+                            <button
+                              key={f.key}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => toggleFeature(f.key)}
+                              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-paper"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-ink">
+                                  {f.label}
+                                </span>
+                                <span className="block text-xs text-ink-muted">
+                                  {f.description}
+                                </span>
+                              </span>
+                              <span
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
+                                  on
+                                    ? 'border-forest bg-forest text-white'
+                                    : 'border-line bg-paper text-transparent'
+                                }`}
+                              >
+                                <Check className="h-4 w-4" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {features.tableOrder && (
+                      <div>
+                        <label
+                          htmlFor="portal-table-count"
+                          className="mb-1.5 block text-sm font-bold text-ink"
                         >
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-semibold text-ink">{f.label}</span>
-                            <span className="block text-xs text-ink-muted">{f.description}</span>
-                          </span>
-                          <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
-                              on
-                                ? 'border-forest bg-forest text-white'
-                                : 'border-line bg-paper text-transparent'
-                            }`}
-                          >
-                            <Check className="h-4 w-4" />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                          จำนวนโต๊ะสำหรับ QR สั่งอาหาร
+                        </label>
+                        <input
+                          id="portal-table-count"
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          max="99"
+                          value={tableCount}
+                          onChange={(e) => setTableCount(e.target.value)}
+                          className="tabular-nums min-h-[48px] w-full rounded-2xl border border-line bg-surface px-4 text-base font-bold text-ink outline-none focus:border-forest"
+                        />
+                      </div>
+                    )}
 
-                {features.tableOrder && (
-                  <div>
-                    <label
-                      htmlFor="portal-table-count"
-                      className="mb-1.5 block text-sm font-bold text-ink"
+                    {error && (
+                      <p role="alert" className="text-sm font-medium text-terra">
+                        {error}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="min-h-[54px] w-full rounded-2xl bg-forest text-base font-bold text-white shadow-sm active:scale-[0.99]"
                     >
-                      จำนวนโต๊ะสำหรับ QR สั่งอาหาร
-                    </label>
-                    <input
-                      id="portal-table-count"
-                      type="number"
-                      inputMode="numeric"
-                      min="1"
-                      max="99"
-                      value={tableCount}
-                      onChange={(e) => setTableCount(e.target.value)}
-                      className="tabular-nums min-h-[48px] w-full rounded-2xl border border-line bg-surface px-4 text-base font-bold text-ink outline-none focus:border-forest"
-                    />
-                  </div>
+                      เปิดใช้งานร้านนี้
+                    </button>
+                  </form>
                 )}
-
-                {error && (
-                  <p role="alert" className="text-sm font-medium text-terra">
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  className="min-h-[54px] w-full rounded-2xl bg-forest text-base font-bold text-white shadow-sm active:scale-[0.99]"
-                >
-                  เปิดใช้งานร้านนี้
-                </button>
-              </form>
+              </>
             )}
           </div>
         )}
 
-        {/* ROLE: KITCHEN DISPLAY (Restricted Staff View) */}
+        {/* ROLE: KITCHEN DISPLAY (Restricted Staff View — requires owner sign-in) */}
         {role === 'kitchen' && (
           <section className="card-craft space-y-3 rounded-2xl p-4">
             <div className="flex items-start gap-2.5">
@@ -441,9 +460,24 @@ export function ShopPortal({
               </div>
             </div>
 
-            {shops.length === 0 ? (
+            {!userEmail ? (
+              <div className="space-y-3 rounded-2xl bg-paper p-4 text-center">
+                <p className="text-xs text-ink-muted">
+                  ต้องให้เจ้าของร้านเข้าสู่ระบบ Google ก่อนเปิดใช้งานจอครัวครับ
+                </p>
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={onSignIn}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-forest text-xs font-bold text-white disabled:opacity-60"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  {cloudBusy ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}
+                </button>
+              </div>
+            ) : shops.length === 0 ? (
               <p className="rounded-xl bg-paper p-4 text-center text-xs text-ink-muted">
-                ยังไม่มีร้านในเครื่องนี้ — ให้แอดมินล็อกอิน Google หรือสร้างร้านที่ฝั่ง “แอดมิน / ร้าน” ก่อนครับ
+                ยังไม่มีร้านในบัญชีนี้ — สร้างร้านที่ฝั่ง “แอดมิน / ร้าน” ก่อนครับ
               </p>
             ) : (
               <ul className="space-y-2">

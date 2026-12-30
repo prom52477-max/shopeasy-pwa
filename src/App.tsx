@@ -24,6 +24,7 @@ import {
   type BeforeInstallPromptEvent,
 } from './components/InstallAppModal';
 import {
+  clearLocalGuestData,
   createShopState,
   deleteShop,
   formatBaht,
@@ -135,6 +136,7 @@ export function App() {
   const [isStandalone, setIsStandalone] = useState<boolean>(() => detectStandalone());
   const [toast, setToast] = useState<ToastState | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
   const [publicMenuLoading, setPublicMenuLoading] = useState(false);
   const [publicOrderActive, setPublicOrderActive] = useState(false);
@@ -148,13 +150,20 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), undo ? 4500 : 2800);
   }, []);
 
-  // Firebase Auth listener
+  // Firebase Auth listener — strictly wipe unauthenticated guest/local shop data when signed out
   useEffect(() => {
     const unsub = subscribeAuth((user) => {
       setCloudUser(user);
+      if (!user && !orderModeShopId) {
+        clearLocalGuestData();
+        setShopsIndex([]);
+        setState(null);
+        setKitchenMode(false);
+      }
+      setAuthReady(true);
     });
     return () => unsub();
-  }, []);
+  }, [orderModeShopId]);
 
   // Load owner's cloud shops when signed in
   useEffect(() => {
@@ -292,7 +301,12 @@ export function App() {
 
   const handleSignOut = async () => {
     await signOutGoogle();
-    showToast('ออกจากระบบคลาวด์แล้ว');
+    clearLocalGuestData();
+    setShopsIndex([]);
+    setState(null);
+    setKitchenMode(false);
+    setCustomerModeTable(null);
+    showToast('ออกจากระบบและล้างข้อมูลชั่วคราวบนเครื่องแล้ว');
   };
 
   useEffect(() => {
@@ -779,8 +793,17 @@ export function App() {
     );
   }
 
-  // No active shop -> Shop Portal (Switcher + Modular Create Wizard)
-  if (!state) {
+  // Loading auth state on initial boot (prevents flashing old local data before auth resolves)
+  if (!authReady && !orderModeShopId) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-paper px-6 text-center">
+        <p className="text-base font-bold text-ink">กำลังตรวจสอบการเข้าสู่ระบบ...</p>
+      </main>
+    );
+  }
+
+  // Not signed in (outside customer QR mode) or no active shop -> strict 3-role Login Portal
+  if (!state || (!cloudUser && !customerModeTable)) {
     return (
       <>
         <ShopPortal

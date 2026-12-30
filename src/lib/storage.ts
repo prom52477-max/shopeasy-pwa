@@ -23,6 +23,34 @@ export function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/**
+ * Removes all locally cached shop records & active session pointers when not logged in
+ * so unauthenticated/guest data never persists or leaks across sessions.
+ */
+export function clearLocalGuestData(): void {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (
+        k &&
+        (k === SHOPS_INDEX_KEY ||
+          k === ACTIVE_SHOP_KEY ||
+          k === LEGACY_V1_KEY ||
+          k === LEGACY_V2_KEY ||
+          k.startsWith(SHOP_DATA_PREFIX))
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function createShopState(opts: {
   shopId?: string;
   shopName: string;
