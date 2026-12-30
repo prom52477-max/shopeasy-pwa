@@ -109,6 +109,62 @@ export function playMoneyReceivedAlert(amount: number): void {
 }
 
 /**
+ * Distinct chime + Thai voice cue when a new QR order, staff call, or bill request arrives.
+ */
+export function playNewOrderAlert(
+  tableLabel: string,
+  kind: 'order' | 'call_staff' | 'request_bill' = 'order'
+): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      const pattern =
+        kind === 'call_staff'
+          ? [784, 784, 1046.5]
+          : kind === 'request_bill'
+          ? [659.25, 784, 987.77]
+          : [523.25, 659.25, 783.99];
+      pattern.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + i * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.11 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.11);
+        osc.stop(ctx.currentTime + i * 0.11 + 0.26);
+      });
+    }
+  } catch {
+    // Audio playback may be blocked by browser autoplay policy
+  }
+
+  try {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const text =
+        kind === 'call_staff'
+          ? `${tableLabel} เรียกพนักงานครับ`
+          : kind === 'request_bill'
+          ? `${tableLabel} ขอเช็คบิลครับ`
+          : `มีออเดอร์ใหม่จาก ${tableLabel}`;
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'th-TH';
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    }
+  } catch {
+    // Speech synthesis unavailable
+  }
+}
+
+/**
  * Compresses an uploaded image file to a tiny JPEG thumbnail (~10-20KB) so localStorage stays healthy.
  */
 export function compressImageToDataUrl(file: File, maxSize = 360): Promise<string> {

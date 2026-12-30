@@ -35,7 +35,7 @@ import {
   setActiveShopId,
 } from './lib/storage';
 import { isProActive } from './lib/plan';
-import { playMoneyReceivedAlert } from './lib/shopPresets';
+import { playMoneyReceivedAlert, playNewOrderAlert } from './lib/shopPresets';
 import type { User } from 'firebase/auth';
 import {
   deleteIncomingOrder,
@@ -225,13 +225,13 @@ export function App() {
       state.shopId,
       (cloudOrders) => {
         let hasBrandNew = false;
-        let newestTotal = 0;
+        let newestOrder: ShopOrder | null = null;
         for (const o of cloudOrders) {
           if (!knownOrderIdsRef.current.has(o.id)) {
             knownOrderIdsRef.current.add(o.id);
             if (o.status === 'new') {
               hasBrandNew = true;
-              newestTotal = o.total;
+              newestOrder = o;
             }
           }
         }
@@ -245,9 +245,20 @@ export function App() {
           );
           return { ...prev, orders: merged };
         });
-        if (hasBrandNew && state.features.voiceAlert) {
-          playMoneyReceivedAlert(newestTotal);
-          showToast(`มีออเดอร์ใหม่เข้า ฿${formatBaht(newestTotal)}`);
+        if (hasBrandNew && newestOrder && state.features.voiceAlert) {
+          const kind = newestOrder.customerNote.startsWith('[เรียกพนักงาน]')
+            ? 'call_staff'
+            : newestOrder.customerNote.startsWith('[เช็คบิล]')
+            ? 'request_bill'
+            : 'order';
+          playNewOrderAlert(newestOrder.tableLabel, kind);
+          showToast(
+            kind === 'call_staff'
+              ? `${newestOrder.tableLabel} เรียกพนักงาน!`
+              : kind === 'request_bill'
+              ? `${newestOrder.tableLabel} ขอเช็คบิล!`
+              : `มีออเดอร์ใหม่จาก ${newestOrder.tableLabel} ฿${formatBaht(newestOrder.total)}`
+          );
         }
       },
       () => {
@@ -415,7 +426,28 @@ export function App() {
       submitPublicOrder(state.shopId, customerModeTable, items, customerNote).catch(() => undefined);
     }
     if (state.features.voiceAlert) {
-      playMoneyReceivedAlert(total);
+      playNewOrderAlert(customerModeTable, 'order');
+    }
+  };
+
+  const handleServiceRequest = (kind: 'call_staff' | 'request_bill') => {
+    if (!state || !customerModeTable) return;
+    const tag = kind === 'call_staff' ? '[เรียกพนักงาน]' : '[เช็คบิล]';
+    const nextNum =
+      state.orders.length > 0 ? Math.max(...state.orders.map((o) => o.orderNumber)) + 1 : 1;
+    const reqOrder: ShopOrder = {
+      id: makeId(),
+      orderNumber: nextNum,
+      tableLabel: customerModeTable,
+      customerNote: `${tag} จาก ${customerModeTable}`,
+      items: [],
+      total: 0,
+      status: 'new',
+      createdAt: new Date().toISOString(),
+    };
+    updateState((prev) => ({ ...prev, orders: [reqOrder, ...prev.orders] }));
+    if (state.features.voiceAlert) {
+      playNewOrderAlert(customerModeTable, kind);
     }
   };
 
@@ -465,6 +497,59 @@ export function App() {
       playMoneyReceivedAlert(target.total);
     }
     showToast(`รับเงิน ฿${formatBaht(target.total)} (${method === 'transfer' ? 'โอน' : 'สด'}) แล้ว`);
+  };
+
+  const handleMarkOrderPaidSplit = (id: string, cashAmount: number, transferAmount: number) => {
+    if (!state) return;
+    const target = state.orders.find((o) => o.id === id);
+    if (!target || target.status === 'paid') return;
+    const nowIso = new Date().toISOString();
+    const cashLedgerId = makeId();
+    const transferLedgerId = makeId();
+    const cashEntry: LedgerEntry = {
+      id: cashLedgerId,
+      type: 'income',
+      paymentMethod: 'cash',
+      amount: cashAmount,
+      category: 'ขายหน้าร้าน',
+      note: `ออเดอร์ #${target.orderNumber} (${target.tableLabel}) [แยกจ่าย: สด]`,
+      createdAt: nowIso,
+    };
+    const transferEntry: LedgerEntry = {
+      id: transferLedgerId,
+      type: 'income',
+      paymentMethod: 'transfer',
+      amount: transferAmount,
+      category: 'ขายหน้าร้าน',
+      note: `ออเดอร์ #${target.orderNumber} (${target.tableLabel}) [แยกจ่าย: โอน]`,
+      createdAt: nowIso,
+    };
+    updateState((prev) => ({
+      ...prev,
+      ledger: [transferEntry, cashEntry, ...prev.ledger],
+      orders: prev.orders.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              status: 'paid',
+              paymentMethod: 'transfer',
+              linkedLedgerId: transferLedgerId,
+              paidAt: nowIso,
+            }
+          : o
+      ),
+    }));
+    if (cloudUser) {
+      updateIncomingOrderStatus(state.shopId, id, 'paid').catch(() => undefined);
+    }
+    if (state.features.voiceAlert) {
+      playMoneyReceivedAlert(target.total);
+    }
+    showToast(
+      `รับแยกจ่าย ฿${formatBaht(target.total)} (สด ฿${formatBaht(cashAmount)} + โอน ฿${formatBaht(
+        transferAmount
+      )})`
+    );
   };
 
   const handleDeleteOrder = (id: string) => {
@@ -725,6 +810,7 @@ export function App() {
         tableLabel={customerModeTable}
         menu={state.menu}
         onSubmitOrder={handleSubmitCustomerOrder}
+        onServiceRequest={handleServiceRequest}
         onExit={() => {
           setCustomerModeTable(null);
           if (state.features.tableOrder) setTab('orders');
@@ -824,8 +910,10 @@ export function App() {
                 <OrdersTab
                   orders={state.orders}
                   voiceEnabled={state.features.voiceAlert}
+                  shopPromptPay={state.shopPromptPay}
                   onChangeStatus={handleChangeOrderStatus}
                   onMarkPaid={handleMarkOrderPaid}
+                  onMarkPaidSplit={handleMarkOrderPaidSplit}
                   onDeleteOrder={handleDeleteOrder}
                   onOpenCustomerPreview={(lbl) => setCustomerModeTable(lbl)}
                   onTestVoice={() => playMoneyReceivedAlert(199)}
